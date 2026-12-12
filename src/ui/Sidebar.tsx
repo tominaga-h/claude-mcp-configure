@@ -99,8 +99,13 @@ function ProjectItem({ project: { path, registered, hasVariant } }: { project: S
           </SidebarItem>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem disabled={!registered} onSelect={() => void unregister()}>
-            {registered ? "登録を解除" : "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"}
+          {/* 未保存の変更を残したまま一覧から消えると、見えない下書きが保存されてしまうので、先に保存か取り消しを求める */}
+          <ContextMenuItem disabled={!registered || unsaved} onSelect={() => void unregister()}>
+            {!registered
+              ? "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"
+              : unsaved
+                ? "未保存の変更があります（保存するか元に戻してから解除できます）"
+                : "登録を解除"}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
