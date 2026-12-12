@@ -1,4 +1,4 @@
-import type { FormConfig, KeyValueRow } from "./form";
+import { isRemoteForm, type FormConfig, type KeyValueRow } from "./form";
 
 /** フィールドごとのエラー（F-24）。無いフィールドは問題なし。 */
 export type FieldErrors = {
@@ -23,17 +23,13 @@ export function validateServer(
   else if (otherNames.has(name)) errors.name = "同じ名前のサーバーがあります";
 
   let rows: readonly KeyValueRow[] | undefined;
-  switch (config.type) {
-    case "http":
-    case "sse":
-      if (isBlank(config.url)) errors.url = "url を入力してください";
-      else if (!isHttpUrl(config.url)) errors.url = "http:// か https:// で始まる URL を入力してください";
-      rows = config.headers;
-      break;
-    case "stdio":
-    case undefined:
-      if (isBlank(config.command)) errors.command = "command を入力してください";
-      rows = config.env;
+  if (isRemoteForm(config)) {
+    if (isBlank(config.url)) errors.url = "url を入力してください";
+    else if (!isHttpUrl(config.url)) errors.url = "http:// か https:// で始まる URL を入力してください";
+    rows = config.headers;
+  } else {
+    if (isBlank(config.command)) errors.command = "command を入力してください";
+    rows = config.env;
   }
 
   const keys = keyErrors(rows ?? []);

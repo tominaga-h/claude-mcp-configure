@@ -1,25 +1,35 @@
-import type { ReactNode } from "react";
-import { Box, CircleAlert, Eye, EyeOff, TriangleAlert } from "lucide-react";
+import { useMemo } from "react";
+import { Box, CircleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { ParsedServer } from "@/core/model";
-import { isRemote, MASK, previewLines, serverKind, type ServerKind } from "@/core/view";
-import { selectedServers, useStore } from "@/state/store";
+import { fromForm, toForm, type ServerForm } from "@/core/form";
+import type { ParsedServer, ServerName } from "@/core/model";
+import { validateServer } from "@/core/validate";
+import { previewLines } from "@/core/view";
+import { otherNames, selectedServers, useStore } from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
-
-const KINDS: readonly ServerKind[] = ["stdio", "http", "sse"];
+import { FieldLabel, ServerFields } from "./ServerFields";
 
 export function ServerDetail() {
   const servers = useStore(selectedServers);
   const name = useStore((state) => state.selectedServer);
+  const invalidForm = useStore((state) => (name === null ? undefined : state.invalidForms.get(name)));
   const path = useStore((state) => (state.load.status === "ready" ? state.load.path : ""));
   const revealed = useStore((state) => name !== null && state.revealed.has(name));
   const toggleReveal = useStore((state) => state.toggleReveal);
+  const editServer = useStore((state) => state.editServer);
   const server = name === null ? undefined : servers.get(name);
+
+  // 入力チェックに通っていない入力があればそれを、なければ下書きをフォームに出す
+  const form = useMemo(
+    () => invalidForm ?? (name !== null && server?.status === "ok" ? toForm(name, server) : undefined),
+    [invalidForm, name, server],
+  );
+  const errors = useMemo(
+    () => (form ? validateServer(form.name, form.config, otherNames(servers, name)) : {}),
+    [form, servers, name],
+  );
 
   return (
     <main className="flex min-w-0 flex-1 flex-col">
@@ -41,16 +51,30 @@ export function ServerDetail() {
                 <Box className="size-8" aria-hidden />
               </div>
               <div className="flex min-w-0 flex-col items-start gap-1">
-                <h1 className="max-w-full truncate text-2xl font-semibold">{name}</h1>
+                <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
                 <Badge variant="secondary">グローバル</Badge>
               </div>
             </header>
-            {server.status === "ok" ? (
-              <ServerForm server={server} revealed={revealed} onToggleReveal={() => toggleReveal(name)} />
+            {form ? (
+              <ServerFields
+                form={form}
+                errors={errors}
+                revealed={revealed}
+                onToggleReveal={() => toggleReveal(name)}
+                onChange={(next) => editServer(name, next)}
+                leading={
+                  <>
+                    <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
+                    <div className="flex h-8 items-center">
+                      <Switch id="server-enabled" checked disabled />
+                    </div>
+                  </>
+                }
+              />
             ) : (
-              <Problems problems={server.problems} />
+              server.status === "invalid" && <Problems problems={server.problems} />
             )}
-            <JsonPreview fileName={fileName(path)} lines={previewLines(name, server, { mask: !revealed })} />
+            <JsonPreview fileName={fileName(path)} lines={preview(name, server, form, revealed)} />
           </div>
         )}
       </div>
@@ -58,131 +82,10 @@ export function ServerDetail() {
   );
 }
 
-type OkServer = Extract<ParsedServer, { status: "ok" }>;
-
-function ServerForm({
-  server: { config, unknownKeys },
-  revealed,
-  onToggleReveal,
-}: {
-  server: OkServer;
-  revealed: boolean;
-  onToggleReveal: () => void;
-}) {
-  return (
-    <>
-      <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3">
-        <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
-        <div className="flex h-8 items-center">
-          <Switch id="server-enabled" checked disabled />
-        </div>
-
-        <FieldLabel htmlFor="server-kind">種類</FieldLabel>
-        <Select value={serverKind(config)} disabled>
-          <SelectTrigger id="server-kind" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KINDS.map((kind) => (
-              <SelectItem key={kind} value={kind}>
-                {kind}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {isRemote(config) ? (
-          <>
-            <FieldLabel htmlFor="server-url">url</FieldLabel>
-            <Input id="server-url" readOnly value={config.url} className="font-mono" />
-            <Secrets label="headers" record={config.headers} revealed={revealed} onToggle={onToggleReveal} />
-          </>
-        ) : (
-          <>
-            <FieldLabel htmlFor="server-command">command</FieldLabel>
-            <Input id="server-command" readOnly value={config.command} className="font-mono" />
-            <FieldLabel>args</FieldLabel>
-            <List empty={!config.args?.length}>
-              {config.args?.map((arg, index) => (
-                <Input key={index} readOnly value={arg} aria-label={`args ${index + 1}`} className="font-mono" />
-              ))}
-            </List>
-            <Secrets label="env" record={config.env} revealed={revealed} onToggle={onToggleReveal} />
-          </>
-        )}
-      </div>
-      {unknownKeys.length > 0 && (
-        <div
-          role="note"
-          className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-        >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <div className="flex min-w-0 flex-col gap-1">
-            <p>フォームで扱わないキーがあります。値はそのまま残り、保存しても変わりません。</p>
-            <p className="font-mono text-xs break-all">{unknownKeys.map(([key]) => key).join(", ")}</p>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) {
-  return (
-    <Label htmlFor={htmlFor} className="h-8">
-      {children}
-    </Label>
-  );
-}
-
-function List({ empty, children }: { empty: boolean; children: ReactNode }) {
-  if (empty) return <span className="flex h-8 items-center text-muted-foreground">なし</span>;
-  return <div className="flex flex-col gap-2">{children}</div>;
-}
-
-function Secrets({
-  label,
-  record,
-  revealed,
-  onToggle,
-}: {
-  label: string;
-  record: Record<string, string> | undefined;
-  revealed: boolean;
-  onToggle: () => void;
-}) {
-  const entries = Object.entries(record ?? {});
-  return (
-    <>
-      <div className="flex h-8 items-center gap-1">
-        <FieldLabel>{label}</FieldLabel>
-        {entries.length > 0 && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={onToggle}
-            aria-pressed={revealed}
-            aria-label={revealed ? `${label} の値を隠す` : `${label} の値を表示`}
-          >
-            {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </Button>
-        )}
-      </div>
-      <List empty={entries.length === 0}>
-        {entries.map(([key, value]) => (
-          <div key={key} className="flex gap-2">
-            <Input readOnly value={key} aria-label={`${label} のキー`} className="w-2/5 font-mono" />
-            <Input
-              readOnly
-              value={revealed ? value : MASK}
-              aria-label={`${key} の値`}
-              className="flex-1 font-mono"
-            />
-          </div>
-        ))}
-      </List>
-    </>
-  );
+/** プレビューは入力中のフォームに追従する。入力チェックに通っていなくても、書かれる形で見せる。 */
+function preview(name: ServerName, server: ParsedServer, form: ServerForm | undefined, revealed: boolean): string[] {
+  const [previewName, previewServer] = form ? fromForm(form) : [name, server];
+  return previewLines(previewName, previewServer, { mask: !revealed });
 }
 
 function Problems({ problems }: { problems: readonly string[] }) {

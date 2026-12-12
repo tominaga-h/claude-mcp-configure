@@ -7,14 +7,20 @@ export type KeyValueRow = { readonly key: string; readonly value: string };
  * フォームで編集中の設定。env / headers は、入力途中の空のキーや重複したキーも持てるよう行の並びにする。
  * 無いもの（undefined）と空（[]）を分けて持ち、触っていない項目はファイルと同じ形で書き戻す。
  */
-export type FormConfig =
-  | {
-      type: "stdio" | undefined;
-      command: string;
-      args?: readonly string[];
-      env?: readonly KeyValueRow[];
-    }
-  | { type: "http" | "sse"; url: string; headers?: readonly KeyValueRow[] };
+export type FormConfig = StdioFormConfig | RemoteFormConfig;
+
+export type StdioFormConfig = {
+  type: "stdio" | undefined;
+  command: string;
+  args?: readonly string[];
+  env?: readonly KeyValueRow[];
+};
+
+export type RemoteFormConfig = { type: "http" | "sse"; url: string; headers?: readonly KeyValueRow[] };
+
+export function isRemoteForm(config: FormConfig): config is RemoteFormConfig {
+  return config.type === "http" || config.type === "sse";
+}
 
 export type ServerForm = {
   name: string;
@@ -64,9 +70,9 @@ export function fromFormConfig(config: FormConfig): ServerConfig {
  */
 export function changeKind(config: FormConfig, kind: ServerKind): FormConfig {
   if (kind === "stdio") {
-    return config.type === undefined || config.type === "stdio" ? config : { type: "stdio", command: "" };
+    return isRemoteForm(config) ? { type: "stdio", command: "" } : config;
   }
-  return config.type === "http" || config.type === "sse" ? { ...config, type: kind } : { type: kind, url: "" };
+  return isRemoteForm(config) ? { ...config, type: kind } : { type: kind, url: "" };
 }
 
 function toRows(record: Record<string, string> | undefined): KeyValueRow[] | undefined {

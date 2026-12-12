@@ -6,13 +6,15 @@ import { Input } from "@/components/ui/input";
 import type { ParsedServer, ServerName } from "@/core/model";
 import { filterServers, serverKind, serverSummary } from "@/core/view";
 import { cn } from "@/lib/utils";
-import { selectedServers, useStore } from "@/state/store";
+import { draftStatus, selectedServers, useStore } from "@/state/store";
 
 export function ServerList() {
   const servers = useStore(selectedServers);
   const query = useStore((state) => state.query);
   const setQuery = useStore((state) => state.setQuery);
   const visible = useMemo(() => filterServers(servers, query), [servers, query]);
+  const { changed } = useStore(draftStatus);
+  const invalidForms = useStore((state) => state.invalidForms);
 
   return (
     <section className="flex w-80 shrink-0 flex-col border-r">
@@ -44,7 +46,12 @@ export function ServerList() {
         ) : (
           <ul className="flex flex-col gap-1">
             {visible.map(([name, server]) => (
-              <ServerRow key={name} name={name} server={server} />
+              <ServerRow
+                key={name}
+                name={name}
+                server={server}
+                mark={invalidForms.has(name) ? "invalid" : changed.has(name) ? "changed" : undefined}
+              />
             ))}
           </ul>
         )}
@@ -53,7 +60,10 @@ export function ServerList() {
   );
 }
 
-function ServerRow({ name, server }: { name: ServerName; server: ParsedServer }) {
+/** changed は未保存の変更、invalid は入力チェックに通っていない入力があること。 */
+type RowMark = "changed" | "invalid" | undefined;
+
+function ServerRow({ name, server, mark }: { name: ServerName; server: ParsedServer; mark: RowMark }) {
   const selected = useStore((state) => state.selectedServer === name);
   const selectServer = useStore((state) => state.selectServer);
 
@@ -77,6 +87,10 @@ function ServerRow({ name, server }: { name: ServerName; server: ParsedServer })
             ) : (
               <Badge variant="destructive">エラー</Badge>
             )}
+            {mark === "changed" && (
+              <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存" />
+            )}
+            {mark === "invalid" && <Badge variant="destructive">入力エラー</Badge>}
           </div>
           <div
             className={cn(
