@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Box, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import type { ParsedServer, ServerName } from "@/core/model";
 import { filterServers, serverKind, serverSummary } from "@/core/view";
 import { cn } from "@/lib/utils";
 import { draftStatus, selectedServers, useStore } from "@/state/store";
+import { AddServerSheet } from "./AddServerSheet";
 
 export function ServerList() {
   const servers = useStore(selectedServers);
@@ -15,6 +16,7 @@ export function ServerList() {
   const visible = useMemo(() => filterServers(servers, query), [servers, query]);
   const { changed } = useStore(draftStatus);
   const invalidForms = useStore((state) => state.invalidForms);
+  const [adding, setAdding] = useState(false);
 
   return (
     <section className="flex w-80 shrink-0 flex-col border-r">
@@ -33,10 +35,11 @@ export function ServerList() {
             className="pl-8"
           />
         </div>
-        <Button variant="outline" disabled>
+        <Button variant="outline" onClick={() => setAdding(true)}>
           <Plus aria-hidden />
           追加
         </Button>
+        <AddServerSheet open={adding} onOpenChange={setAdding} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {visible.length === 0 ? (

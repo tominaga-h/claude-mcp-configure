@@ -1,6 +1,18 @@
 import { useMemo } from "react";
-import { Box, CircleAlert } from "lucide-react";
+import { Box, CircleAlert, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
 import type { ParsedServer, ServerName } from "@/core/model";
@@ -45,10 +57,11 @@ export function ServerDetail() {
               <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted">
                 <Box className="size-8" aria-hidden />
               </div>
-              <div className="flex min-w-0 flex-col items-start gap-1">
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                 <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
                 <Badge variant="secondary">グローバル</Badge>
               </div>
+              <DeleteServerButton name={name} />
             </header>
             {form ? (
               <ServerFields
@@ -74,6 +87,34 @@ export function ServerDetail() {
         )}
       </div>
     </main>
+  );
+}
+
+/** 確認のあと下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
+function DeleteServerButton({ name }: { name: ServerName }) {
+  const deleteServer = useStore((state) => state.deleteServer);
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`${name} を削除`}>
+          <Trash2 aria-hidden />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{name} を削除しますか？</AlertDialogTitle>
+          <AlertDialogDescription>
+            一覧から消します。~/.claude.json から消えるのは、保存したときです。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>キャンセル</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => deleteServer(name)}>
+            削除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

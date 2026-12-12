@@ -2,7 +2,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { create } from "zustand";
 import { changedServers, diffServers } from "@/core/diff";
 import { fromForm, type ServerForm } from "@/core/form";
-import type { ClaudeJsonModel, ProjectPath, ServerMap, ServerName } from "@/core/model";
+import type { ClaudeJsonModel, OkServer, ProjectPath, ServerMap, ServerName } from "@/core/model";
 import { parseClaudeJson } from "@/core/parse";
 import type { JsonEdit } from "@/core/patch";
 import { hasErrors, validateServer } from "@/core/validate";
@@ -52,6 +52,10 @@ export type State = {
   editServer: (name: ServerName, form: ServerForm) => void;
   /** 未保存の変更をすべて捨てる（F-21）。 */
   revert: () => void;
+  /** 同じ名前があればその位置で置き換え、なければ最後に足す。最初の 1 件を選ぶ。 */
+  addServers: (servers: ReadonlyArray<readonly [ServerName, OkServer]>) => void;
+  /** 下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
+  deleteServer: (name: ServerName) => void;
 };
 
 const EMPTY: ServerMap = new Map();
@@ -134,6 +138,32 @@ export const useStore = create<State>()((set, get) => ({
         invalidForms: new Map(),
         selectedServer: pickSelection(working, state.query, state.selectedServer),
         saveState: { status: "idle" },
+      };
+    }),
+
+  addServers: (servers) =>
+    set((state) => {
+      if (servers.length === 0) return {};
+      const working = new Map(state.working);
+      let invalidForms = state.invalidForms;
+      for (const [name, server] of servers) {
+        working.set(name, server);
+        invalidForms = without(invalidForms, name);
+      }
+      return { working, invalidForms, selectedServer: servers[0][0], query: "" };
+    }),
+
+  deleteServer: (name) =>
+    set((state) => {
+      const visible = filterServers(state.working, state.query).map(([key]) => key);
+      const index = visible.indexOf(name);
+      const working = new Map(state.working);
+      working.delete(name);
+      return {
+        working,
+        invalidForms: without(state.invalidForms, name),
+        selectedServer:
+          state.selectedServer === name ? (visible[index + 1] ?? visible[index - 1] ?? null) : state.selectedServer,
       };
     }),
 }));
