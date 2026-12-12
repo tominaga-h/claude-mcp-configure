@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedServer, ServerMap, ServerName } from "./model";
-import { predecessor, putServer, withoutServer } from "./transfer";
+import { copyName, predecessor, putServer, withoutServer } from "./transfer";
 
 const server = (command: string): ParsedServer => ({ status: "ok", config: { type: undefined, command }, unknownKeys: [] });
 const name = (text: string) => text as ServerName;
@@ -40,5 +40,13 @@ describe("putServer", () => {
     withoutServer(servers, name("a"));
 
     expect([...servers.keys()]).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("copyName", () => {
+  it("<名前>-copy にし、重なれば -copy-2、-copy-3 と数を増やす", () => {
+    expect(copyName(name("github"), new Set(["github"]))).toBe("github-copy");
+    expect(copyName(name("github"), new Set(["github", "github-copy"]))).toBe("github-copy-2");
+    expect(copyName(name("github"), new Set(["github", "github-copy", "github-copy-2"]))).toBe("github-copy-3");
   });
 });

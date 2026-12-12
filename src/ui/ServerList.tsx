@@ -9,6 +9,7 @@ import { matchesQuery, scopeLabel, serverKind, serverSummary } from "@/core/view
 import { cn } from "@/lib/utils";
 import { draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "@/state/store";
 import { AddServerSheet } from "./AddServerSheet";
+import { ServerContextMenu, useServerActions, type ServerActions } from "./ServerContextMenu";
 
 export function ServerList() {
   const servers = useStore(scopeServers);
@@ -20,6 +21,7 @@ export function ServerList() {
   );
   const project = useStore((state) => (state.selection.kind === "project" ? state.selection.project : null));
   const [adding, setAdding] = useState(false);
+  const [dialogs, actions] = useServerActions();
 
   return (
     <section className="flex w-80 shrink-0 flex-col border-r">
@@ -53,11 +55,18 @@ export function ServerList() {
         ) : (
           <ul className="flex flex-col gap-1">
             {visible.map(({ ref, server }) => (
-              <ServerRow key={refKey(ref)} serverRef={ref} server={server} showScope={project !== null} />
+              <ServerRow
+                key={refKey(ref)}
+                serverRef={ref}
+                server={server}
+                showScope={project !== null}
+                actions={actions}
+              />
             ))}
           </ul>
         )}
       </div>
+      {dialogs}
     </section>
   );
 }
@@ -77,7 +86,17 @@ function McpJsonNotice() {
   );
 }
 
-function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; server: ParsedServer; showScope: boolean }) {
+function ServerRow({
+  serverRef,
+  server,
+  showScope,
+  actions,
+}: {
+  serverRef: ServerRef;
+  server: ParsedServer;
+  showScope: boolean;
+  actions: ServerActions;
+}) {
   const selected = useStore((state) => sameRef(state.selectedServer, serverRef));
   const selectServer = useStore((state) => state.selectServer);
   const invalid = useStore((state) => state.invalidForms.get(serverRef.location)?.has(serverRef.name) ?? false);
@@ -87,58 +106,60 @@ function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; ser
 
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => selectServer(serverRef)}
-        aria-current={selected || undefined}
-        className={cn(
-          "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
-          selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-        )}
-      >
-        <Box className={cn("size-6 shrink-0", disabled && !selected && "opacity-50")} aria-hidden />
-        <div className={cn("min-w-0 flex-1", disabled && !selected && "opacity-60")}>
-          <div className="flex items-center gap-2">
-            <span className="truncate font-medium">{serverRef.name}</span>
-            {server.status === "ok" ? (
-              <Badge variant="secondary">{serverKind(server.config)}</Badge>
-            ) : (
-              <Badge variant="destructive">エラー</Badge>
-            )}
-            {showScope && (
-              <Badge variant="outline" className={cn(selected && "border-primary-foreground/50 text-primary-foreground")}>
-                {scopeLabel(locationOf(serverRef.location))}
-              </Badge>
-            )}
-            {changed && !invalid && (
-              <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存" />
-            )}
-            {invalid && <Badge variant="destructive">入力エラー</Badge>}
-            {overridden && (
-              <span title="より優先されるスコープの同じ名前のサーバーに上書きされています" className="flex shrink-0">
-                <Layers
-                  className={cn("size-3.5", selected ? "text-primary-foreground/80" : "text-muted-foreground")}
-                  role="img"
-                  aria-label="上書きされています"
-                />
-              </span>
-            )}
+      <ServerContextMenu serverRef={serverRef} server={server} actions={actions}>
+        <button
+          type="button"
+          onClick={() => selectServer(serverRef)}
+          aria-current={selected || undefined}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
+            selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+          )}
+        >
+          <Box className={cn("size-6 shrink-0", disabled && !selected && "opacity-50")} aria-hidden />
+          <div className={cn("min-w-0 flex-1", disabled && !selected && "opacity-60")}>
+            <div className="flex items-center gap-2">
+              <span className="truncate font-medium">{serverRef.name}</span>
+              {server.status === "ok" ? (
+                <Badge variant="secondary">{serverKind(server.config)}</Badge>
+              ) : (
+                <Badge variant="destructive">エラー</Badge>
+              )}
+              {showScope && (
+                <Badge variant="outline" className={cn(selected && "border-primary-foreground/50 text-primary-foreground")}>
+                  {scopeLabel(locationOf(serverRef.location))}
+                </Badge>
+              )}
+              {changed && !invalid && (
+                <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存" />
+              )}
+              {invalid && <Badge variant="destructive">入力エラー</Badge>}
+              {overridden && (
+                <span title="より優先されるスコープの同じ名前のサーバーに上書きされています" className="flex shrink-0">
+                  <Layers
+                    className={cn("size-3.5", selected ? "text-primary-foreground/80" : "text-muted-foreground")}
+                    role="img"
+                    aria-label="上書きされています"
+                  />
+                </span>
+              )}
+            </div>
+            <div
+              className={cn(
+                "truncate text-xs",
+                selected ? "text-primary-foreground/70" : "text-muted-foreground",
+              )}
+            >
+              {serverSummary(server)}
+            </div>
           </div>
-          <div
-            className={cn(
-              "truncate text-xs",
-              selected ? "text-primary-foreground/70" : "text-muted-foreground",
-            )}
-          >
-            {serverSummary(server)}
-          </div>
-        </div>
-        <span
-          className={cn("size-2.5 shrink-0 rounded-full", disabled ? "bg-zinc-400" : "bg-green-500")}
-          role="img"
-          aria-label={disabled ? "無効" : "有効"}
-        />
-      </button>
+          <span
+            className={cn("size-2.5 shrink-0 rounded-full", disabled ? "bg-zinc-400" : "bg-green-500")}
+            role="img"
+            aria-label={disabled ? "無効" : "有効"}
+          />
+        </button>
+      </ServerContextMenu>
     </li>
   );
 }

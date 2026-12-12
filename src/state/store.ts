@@ -129,6 +129,17 @@ export type State = {
    * 有効に戻すと、無効にしたときの位置に入る。
    */
   setEnabled: (ref: ServerRef, enabled: boolean, name?: ServerName) => void;
+  /**
+   * ref のサーバーを、設定ファイルの場所 to に name の名前で入れる（F-50）。同じ名前があれば上書きする（F-51）。
+   * keep ならコピーで、そうでなければ移動。無効のサーバーは行き先でも無効にする（user / local なら退避先に入れる）。
+   * after を渡せば、そのサーバーの後ろに入れる（複製）。ファイルに反映されるのは保存したとき。
+   */
+  transferServer: (
+    ref: ServerRef,
+    to: LocationKey,
+    name: ServerName,
+    options: { keep: boolean; after?: ServerName },
+  ) => void;
 };
 
 const EMPTY: ServerMap = new Map();
@@ -297,7 +308,24 @@ export const useStore = create<State>()((set) => ({
       const to = enabled ? liveKey(ref.location) : stashKeyOf(ref.location)!;
       return moved(state, ref, { location: to, name }, { keep: false, after: enabled ? enablePosition(state, ref) : undefined });
     }),
+
+  transferServer: (ref, to, name, { keep, after }) =>
+    set((state) => {
+      const disabled = isDisabled(state, ref);
+      const target = { location: transferDestination(state, ref, to), name };
+      const next = moved(state, ref, target, { keep, after });
+      if (locationOf(to).scope !== "project") return next;
+      return { ...next, mcpjsonDrafts: withMcpjsonFlag({ ...state, ...next }, target, disabled) };
+    }),
 }));
+
+/**
+ * ref のサーバーを場所 to にコピー・移動したときに入る場所のキー。無効の user / local のサーバーは、
+ * 行き先でも無効のまま、to の退避先に入る。
+ */
+export function transferDestination(state: Pick<State, "load" | "mcpjsonDrafts">, ref: ServerRef, to: LocationKey): LocationKey {
+  return (isDisabled(state, ref) && stashKeyOf(to)) || to;
+}
 
 /**
  * from のサーバーを to に入れた状態。同じ名前があればその位置で置き換え、無ければ after の後ろに入れる。
@@ -510,9 +538,37 @@ export function fileLabel(load: Ready, file: SaveFile): string {
   return file.kind === "stash" ? STASH_FILE_LABEL : abbreviateHome(filePath(load, file), load.home);
 }
 
-/** 場所を見せる名前。「グローバル」「~/dev/app の local」「~/dev/app の .mcp.json」「disabled.json」。 */
+/** `.mcp.json` に書けない理由（読み込めていない、ディレクトリが無い）。書ければ null。無ければ保存で作る。 */
+export function mcpJsonBlocked({ mcpFiles, dirs }: Pick<State, "mcpFiles" | "dirs">, project: ProjectPath): string | null {
+  const file = mcpFiles.get(project);
+  if (file === undefined) return "読み込み中です";
+  if (file.status === "unreadable") return `読み込めませんでした（${file.message}）`;
+  if (file.status === "absent" && dirs.get(project) === false) return "ディレクトリが見つかりません";
+  return null;
+}
+
+/**
+ * コピー・移動の行き先（F-50）。グローバルと、サイドバーの各プロジェクトの local と `.mcp.json`（書けるものだけ）。
+ * サーバーがいまある場所（無効のサーバーなら、有効に戻したときの場所）は除く。
+ */
+export function transferTargets(
+  state: Pick<State, "mcpFiles" | "dirs">,
+  projects: readonly SidebarProject[],
+  ref: ServerRef,
+): LocationKey[] {
+  const own = liveKey(ref.location);
+  return [
+    USER,
+    ...projects.flatMap(({ path }) => [
+      locationKey({ scope: "local", project: path }),
+      ...(mcpJsonBlocked(state, path) === null ? [locationKey({ scope: "project", project: path })] : []),
+    ]),
+  ].filter((key) => key !== own);
+}
+
+/** 場所を見せる名前。「グローバル」「~/dev/app の local」「~/dev/app の .mcp.json」。退避先は「グローバル（無効）」。 */
 export function locationLabel(load: Ready, key: LocationKey): string {
-  if (isStashKey(key)) return `退避先（${STASH_FILE_LABEL}）`;
+  if (isStashKey(key)) return `${locationLabel(load, liveKey(key))}（無効）`;
   const location = locationOf(key);
   if (location.scope === "user") return "グローバル";
   return `${abbreviateHome(location.project, load.home)} の ${location.scope === "local" ? "local" : ".mcp.json"}`;
@@ -524,6 +580,15 @@ export function locationLabel(load: Ready, key: LocationKey): string {
  */
 export function toggleDestination(ref: ServerRef, enabled: boolean): LocationKey | null {
   return enabled ? liveKey(ref.location) : stashKeyOf(ref.location);
+}
+
+/**
+ * key の場所と、それと対になる場所（user / local と、その退避先）にあるサーバーの名前。複製の名前を、
+ * 有効に戻したときにも重ならないように決めるのに使う。
+ */
+export function namesAround(state: Files, key: LocationKey): Set<string> {
+  const keys = [liveKey(key), stashKeyOf(key)].filter((at): at is LocationKey => at !== null);
+  return new Set(keys.flatMap((at) => [...serversAt(state, at).keys()]));
 }
 
 /** 有効・無効を切り替えられない理由。切り替えられれば null。 */

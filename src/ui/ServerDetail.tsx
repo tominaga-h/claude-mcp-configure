@@ -1,17 +1,7 @@
 import { useMemo } from "react";
 import { Box, CircleAlert, Info, Trash2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -36,6 +26,7 @@ import {
   toggleDestination,
   useStore,
 } from "@/state/store";
+import { DeleteServerContent } from "./DeleteServerDialog";
 import { JsonPreview } from "./JsonPreview";
 import { useNameRequest } from "./NameConflictDialog";
 import { SecretWarning } from "./SecretWarning";
@@ -102,7 +93,7 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
             {disabled && <Badge variant="outline">無効</Badge>}
           </div>
         </div>
-        <DeleteServerButton serverRef={serverRef} fileName={previewFile} />
+        <DeleteServerButton serverRef={serverRef} />
       </header>
       {form ? (
         <ServerFields
@@ -206,8 +197,7 @@ function OverrideNotice({ serverRef }: { serverRef: ServerRef }) {
 }
 
 /** 確認のあと下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
-function DeleteServerButton({ serverRef, fileName }: { serverRef: ServerRef; fileName: string }) {
-  const deleteServer = useStore((state) => state.deleteServer);
+function DeleteServerButton({ serverRef }: { serverRef: ServerRef }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -215,20 +205,7 @@ function DeleteServerButton({ serverRef, fileName }: { serverRef: ServerRef; fil
           <Trash2 aria-hidden />
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{serverRef.name} を削除しますか？</AlertDialogTitle>
-          <AlertDialogDescription>
-            一覧から消します。{fileName} から消えるのは、保存したときです。
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>キャンセル</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => deleteServer(serverRef)}>
-            削除
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
+      <DeleteServerContent serverRef={serverRef} />
     </AlertDialog>
   );
 }

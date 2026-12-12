@@ -1,4 +1,5 @@
 import type { ParsedServer, ServerMap, ServerName } from "./model";
+import { uniqueName } from "./paste";
 
 /** name のすぐ前にあるサーバーの名前。先頭なら null、servers に無ければ undefined。 */
 export function predecessor(servers: ServerMap, name: ServerName): ServerName | null | undefined {
@@ -35,4 +36,10 @@ export function withoutServer(servers: ServerMap, name: ServerName): ServerMap {
   const next = new Map(servers);
   next.delete(name);
   return next;
+}
+
+/** 複製したサーバーの名前。`<name>-copy`、それがあれば `<name>-copy-2`、`<name>-copy-3` …。 */
+export function copyName(name: ServerName, taken: ReadonlySet<string>): ServerName {
+  const base = `${name}-copy`;
+  return (taken.has(base) ? uniqueName(base, taken) : base) as ServerName;
 }

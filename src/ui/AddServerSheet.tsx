@@ -31,7 +31,7 @@ import { fileOf } from "@/core/save";
 import { literalSecrets, type LiteralSecret } from "@/core/secrets";
 import { hasErrors, validateServer } from "@/core/validate";
 import { serverKind, serverSummary } from "@/core/view";
-import { fileLabel, scopeLocations, serversAt, useStore, type State } from "@/state/store";
+import { fileLabel, mcpJsonBlocked, scopeLocations, serversAt, useStore, type State } from "@/state/store";
 import { FieldError } from "./FieldError";
 import { SecretWarning } from "./SecretWarning";
 import { ServerFields } from "./ServerFields";
@@ -114,15 +114,6 @@ function DestinationPicker({
       {blocked !== null && <p className="text-xs text-muted-foreground">.mcp.json には追加できません: {blocked}</p>}
     </div>
   );
-}
-
-/** `.mcp.json` に追加できない理由。追加できれば null。 */
-function mcpJsonBlocked({ mcpFiles, dirs }: State, project: ProjectPath): string | null {
-  const file = mcpFiles.get(project);
-  if (file === undefined) return "読み込み中です";
-  if (file.status === "unreadable") return `読み込めませんでした（${file.message}）`;
-  if (file.status === "absent" && dirs.get(project) === false) return "ディレクトリが見つかりません";
-  return null;
 }
 
 function destinationDescription(state: State, destination: LocationKey): string {
