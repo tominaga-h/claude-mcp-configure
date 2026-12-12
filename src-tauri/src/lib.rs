@@ -1,4 +1,5 @@
 mod files;
+mod quit;
 
 use std::path::PathBuf;
 use tauri::{Manager, State};
@@ -28,6 +29,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(quit::Unsaved::default())
+        .menu(quit::menu)
+        .on_menu_event(quit::on_menu_event)
+        .on_window_event(quit::on_window_event)
         .setup(|app| {
             let env = std::env::var_os(files::CLAUDE_JSON_ENV);
             let claude_json = match files::claude_json_override(env) {
@@ -42,7 +47,12 @@ pub fn run() {
             app.manage(ClaudeJson(claude_json));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![claude_json_path, atomic_write])
+        .invoke_handler(tauri::generate_handler![
+            claude_json_path,
+            atomic_write,
+            quit::set_unsaved,
+            quit::quit
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
