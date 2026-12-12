@@ -4,7 +4,7 @@ import type { ProjectPath, ServerName } from "@/core/model";
 import { groupByFile } from "@/core/save";
 import { copyName } from "@/core/transfer";
 import { save } from "./save";
-import { draftStatus, namesAround, projectList, transferTargets, useStore } from "./store";
+import { draftStatus, locationLabel, namesAround, projectList, transferTargets, useStore } from "./store";
 import { MOCK_CLAUDE_JSON, MOCK_STASH, mockFile, startMockApp } from "./testing";
 
 const MY_APP = "/Users/alice/dev/my-app" as ProjectPath;
@@ -178,6 +178,29 @@ describe("行き先（F-50）", () => {
     const targets = transferTargets(state, projectList(state), { location: USER, name: name("github") });
     expect(targets).toContain(locationKey({ scope: "local", project }));
     expect(targets).not.toContain(locationKey({ scope: "project", project }));
+  });
+
+  it("NFC と NFD の 2 つの表記で並ぶプロジェクトは、名前に表記を添えて見分けられるようにする", async () => {
+    const nfc = "/Users/alice/dev/プロジェクト".normalize("NFC") as ProjectPath;
+    const nfd = nfc.normalize("NFD") as ProjectPath;
+    await startMockApp({
+      [MOCK_CLAUDE_JSON]: JSON.stringify({
+        projects: { [nfc]: { mcpServers: { a: { command: "a" } } }, [nfd]: { mcpServers: { b: { command: "b" } } } },
+      }),
+    });
+    const state = useStore.getState();
+    const { load } = state;
+    if (load.status !== "ready") throw new Error("not loaded");
+    const label = (key: LocationKey) => locationLabel(load, key, projectList(state));
+
+    expect(label(locationKey({ scope: "local", project: nfc }))).toBe("~/dev/プロジェクト（NFC）の local");
+    expect(label(locationKey({ scope: "project", project: nfd }))).toBe(
+      `~/dev/${"プロジェクト".normalize("NFD")}（NFD）の .mcp.json`,
+    );
+    expect(label(stashKey({ scope: "local", project: nfd }))).toBe(
+      `~/dev/${"プロジェクト".normalize("NFD")}（NFD）の local（無効）`,
+    );
+    expect(label(local)).toBe("~/dev/my-app の local");
   });
 });
 

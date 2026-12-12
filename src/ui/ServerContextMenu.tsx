@@ -56,7 +56,7 @@ export function useServerActions(): [dialogs: ReactNode, actions: ServerActions]
         name: ref.name,
         taken: new Set(serversAt(state, at).keys()),
         action: keep ? "コピー" : "移動",
-        destination: locationLabel(state.load, at),
+        destination: locationLabel(state.load, at, projectList(state)),
         notice: secrets.length > 0 ? <SecretWarning secrets={secrets} /> : undefined,
         onConfirm: (name) => transferServer(ref, to, name, { keep }),
       });
@@ -135,12 +135,13 @@ export function ServerContextMenu({
 
 /** コピー・移動の行き先。グローバルと、サイドバーの各プロジェクトの local と（書けるなら）`.mcp.json`。 */
 function TargetItems({ serverRef, onSelect }: { serverRef: ServerRef; onSelect: (to: LocationKey) => void }) {
-  const targets = useStore(useShallow((state) => transferTargets(state, projectList(state), serverRef)));
+  const projects = useStore(projectList);
+  const targets = useStore(useShallow((state) => transferTargets(state, projects, serverRef)));
   const load = useStore((state) => state.load);
   if (load.status !== "ready") return null;
   return targets.map((key) => (
     <ContextMenuItem key={key} onSelect={() => onSelect(key)}>
-      {locationLabel(load, key)}
+      {locationLabel(load, key, projects)}
     </ContextMenuItem>
   ));
 }

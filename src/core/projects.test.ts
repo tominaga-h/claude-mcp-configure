@@ -41,23 +41,33 @@ describe("sidebarProjects", () => {
     const registered = [path("/Users/alice/dev/shared-lib"), path("/Users/alice/dev/my-app"), path("/opt/tool")];
 
     expect(sidebarProjects(fixture, registered)).toEqual([
-      { path: "/Users/alice/dev/my-app", registered: true, hasVariant: false },
-      { path: "/Users/alice/dev/shared-lib", registered: true, hasVariant: false },
-      { path: "/opt/tool", registered: true, hasVariant: false },
+      { path: "/Users/alice/dev/my-app", registered: true, variant: null },
+      { path: "/Users/alice/dev/shared-lib", registered: true, variant: null },
+      { path: "/opt/tool", registered: true, variant: null },
     ]);
   });
 
-  it("NFC にそろえると同じになるパスが 2 つあれば、どちらも別の行で出して印を付ける", () => {
+  it("NFC にそろえると同じになるパスが 2 つあれば、どちらも別の行で出し、見分けられるよう表記を付ける", () => {
     const projects = sidebarProjects(withLocalServers(NFC, NFD, "/Users/alice/dev/other"), []);
 
-    expect(projects.map(({ path, hasVariant }) => [path, hasVariant])).toEqual([
-      ["/Users/alice/dev/other", false],
-      ...[NFC, NFD].sort().map((key) => [key, true]),
+    expect(projects.map(({ path, variant }) => [path, variant])).toEqual([
+      ["/Users/alice/dev/other", null],
+      ...[NFC, NFD].sort().map((key) => [key, key === NFC ? "NFC" : "NFD"]),
     ]);
   });
 
-  it("別の表記が登録の側にしかなくても印を付ける", () => {
-    expect(sidebarProjects(withLocalServers(NFD), [path(NFC)]).every((project) => project.hasVariant)).toBe(true);
+  it("別の表記が登録の側にしかなくても表記を付ける", () => {
+    const projects = sidebarProjects(withLocalServers(NFD), [path(NFC)]);
+
+    expect(new Set(projects.map((project) => project.variant))).toEqual(new Set(["NFC", "NFD"]));
+  });
+
+  it("NFC でも NFD でもない書き方は「混在」とする", () => {
+    // 2 つの文字のうち、片方だけを分解した書き方
+    const mixed = `/Users/alice/${"が".normalize("NFD")}${"ぎ".normalize("NFC")}`;
+    const projects = sidebarProjects(withLocalServers(mixed, mixed.normalize("NFC")), []);
+
+    expect(projects.find((project) => project.path === mixed)?.variant).toBe("混在");
   });
 });
 

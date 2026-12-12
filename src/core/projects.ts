@@ -7,9 +7,20 @@ export type SidebarProject = {
   path: ProjectPath;
   /** projects.json に登録してある（右クリックで解除できる）。 */
   registered: boolean;
-  /** NFC にそろえると同じになるパスが、ほかにも ~/.claude.json か登録にある。表示では見分けられない。 */
-  hasVariant: boolean;
+  /**
+   * NFC にそろえると同じになるパスが、ほかにも ~/.claude.json か登録にあるときの、このパスの表記。
+   * 画面では同じ文字に見えるので、これを添えて見分ける。ほかに無ければ null。
+   */
+  variant: Spelling | null;
 };
+
+/** パスの Unicode の表記。NFC でも NFD でもない（一部だけ分解した）ものは「混在」。 */
+export type Spelling = "NFC" | "NFD" | "混在";
+
+function spellingOf(path: string): Spelling {
+  if (path === path.normalize("NFC")) return "NFC";
+  return path === path.normalize("NFD") ? "NFD" : "混在";
+}
 
 /**
  * サイドバーのプロジェクト（§4.1）。local の mcpServers が 1 件以上あるパスと、local のサーバーを無効にして
@@ -32,7 +43,7 @@ export function sidebarProjects(
   return [...new Set([...auto, ...registered])].sort(byCodeUnit).map((path) => ({
     path,
     registered: registeredPaths.has(path),
-    hasVariant: (spellings.get(path.normalize("NFC")) ?? 0) > 1,
+    variant: (spellings.get(path.normalize("NFC")) ?? 0) > 1 ? spellingOf(path) : null,
   }));
 }
 

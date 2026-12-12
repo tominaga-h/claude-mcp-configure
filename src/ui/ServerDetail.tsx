@@ -19,6 +19,7 @@ import {
   locationLabel,
   otherNames,
   overridersOf,
+  projectList,
   scopeServers,
   serversAt,
   STASH_FILE_LABEL,
@@ -136,7 +137,7 @@ function EnabledSwitch({ serverRef, server, disabled }: { serverRef: ServerRef; 
       name: serverRef.name,
       taken: new Set(serversAt(state, to).keys()),
       action: enabled ? "有効に戻す" : "無効にする",
-      destination: locationLabel(state.load, to),
+      destination: locationLabel(state.load, to, projectList(state)),
       onConfirm: (name) => setEnabled(serverRef, enabled, name),
     });
   };

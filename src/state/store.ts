@@ -611,12 +611,18 @@ export function transferTargets(
   ].filter((key) => key !== own);
 }
 
-/** 場所を見せる名前。「グローバル」「~/dev/app の local」「~/dev/app の .mcp.json」。退避先は「グローバル（無効）」。 */
-export function locationLabel(load: Ready, key: LocationKey): string {
-  if (isStashKey(key)) return `${locationLabel(load, liveKey(key))}（無効）`;
+/**
+ * 場所を見せる名前。「グローバル」「~/dev/app の local」「~/dev/app の .mcp.json」。退避先は「グローバル（無効）」。
+ * サイドバーに NFC と NFD の 2 つの表記で並ぶプロジェクトは、同じ文字に見えるので「~/dev/app（NFD）の local」と表記を添える。
+ */
+export function locationLabel(load: Ready, key: LocationKey, projects: readonly SidebarProject[]): string {
+  if (isStashKey(key)) return `${locationLabel(load, liveKey(key), projects)}（無効）`;
   const location = locationOf(key);
   if (location.scope === "user") return "グローバル";
-  return `${abbreviateHome(location.project, load.home)} の ${location.scope === "local" ? "local" : ".mcp.json"}`;
+  const project = abbreviateHome(location.project, load.home);
+  const variant = projects.find(({ path }) => path === location.project)?.variant;
+  const of = variant ? `${project}（${variant}）の` : `${project} の`;
+  return `${of} ${location.scope === "local" ? "local" : ".mcp.json"}`;
 }
 
 /**

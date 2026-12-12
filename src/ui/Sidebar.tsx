@@ -62,7 +62,7 @@ export function Sidebar() {
   );
 }
 
-function ProjectItem({ project: { path, registered, hasVariant } }: { project: SidebarProject }) {
+function ProjectItem({ project: { path, registered, variant } }: { project: SidebarProject }) {
   const home = useStore((state) => (state.load.status === "ready" ? state.load.home : ""));
   const selected = useStore((state) => state.selection.kind === "project" && state.selection.project === path);
   const selectScope = useStore((state) => state.selectScope);
@@ -87,15 +87,16 @@ function ProjectItem({ project: { path, registered, hasVariant } }: { project: S
             unsaved={unsaved}
             count={count}
           >
-            <span className="min-w-0 flex-1 truncate" title={path}>
+            {/* 別表記のある 2 行は同じ文字に見えるので、切り詰めずに末尾まで見せ、表記のバッジで見分ける */}
+            <span className={cn("min-w-0 flex-1", variant ? "break-all" : "truncate")} title={path}>
               {abbreviateHome(path, home)}
             </span>
-            {hasVariant && (
+            {variant && (
               <Badge
                 variant="outline"
-                title="同じディレクトリが、別の Unicode 表記（NFD / NFC）でも ~/.claude.json か登録にあります。キーごとに別のプロジェクトとして扱います。"
+                title={`${variant} の表記のパスです。同じディレクトリが別の Unicode 表記（NFC / NFD）でも ~/.claude.json か登録にあり、キーごとに別のプロジェクトとして扱います。`}
               >
-                別表記あり
+                {variant}
               </Badge>
             )}
             {missing && (
