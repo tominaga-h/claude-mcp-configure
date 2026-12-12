@@ -36,7 +36,7 @@ tests/fixtures/  匿名化した .claude.json / .mcp.json のサンプル
 - [x] Task 1: Tauri v2 + React + Tailwind + shadcn/ui の雛形
 - [x] Task 2: `~/.claude.json` を読み込んでモデルにする（core/parse）
 - [x] Task 3: MCP 部分だけを差し替える保存ロジック（core/patch）
-- [ ] Task 4: 安全な書き込み（atomic_write、バックアップ、パスの差し替え）
+- [x] Task 4: 安全な書き込み（atomic_write、バックアップ、パスの差し替え）
 
 ### Checkpoint 1: 土台
 - [ ] `pnpm test` が通る。特に「MCP 以外が 1 バイトも変わらない」テストが通る
