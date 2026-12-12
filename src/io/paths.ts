@@ -1,9 +1,9 @@
-import { homeDir, join } from "@tauri-apps/api/path";
+import { invoke } from "@tauri-apps/api/core";
 
 /**
- * `~/.claude.json` の絶対パス。
- * 開発用の差し替え（MCP_CONFIGURE_CLAUDE_JSON）は Task 4 で追加する。
+ * `~/.claude.json` の絶対パス。環境変数 MCP_CONFIGURE_CLAUDE_JSON があればそのファイルになる。
+ * Rust 側が起動時に決め、atomic_write もこのパスにだけ書き込みを許す。
  */
-export async function claudeJsonPath(): Promise<string> {
-  return join(await homeDir(), ".claude.json");
+export function claudeJsonPath(): Promise<string> {
+  return invoke<string>("claude_json_path");
 }

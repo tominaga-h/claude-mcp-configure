@@ -1,8 +1,19 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// 開発中に `~/.claude.json` の代わりに読み書きするファイルを指す環境変数。
+pub const CLAUDE_JSON_ENV: &str = "MCP_CONFIGURE_CLAUDE_JSON";
+
+/// `MCP_CONFIGURE_CLAUDE_JSON` の値を、読み書きするパスにする。空なら差し替えない。
+/// fs プラグインはリンクを解いた実体のパスで許可を判定するので、実在するファイルは実体のパスにする
+/// （macOS の /tmp は /private/tmp へのリンク）。
+pub fn claude_json_override(value: Option<OsString>) -> Option<PathBuf> {
+    let path = PathBuf::from(value.filter(|v| !v.is_empty())?);
+    Some(fs::canonicalize(&path).unwrap_or(path))
+}
 
 /// 書いてよいのは、起動時に決めた `~/.claude.json` と、絶対パスで指定した `.mcp.json` だけ。
 pub fn check_writable(path: &Path, claude_json: &Path) -> Result<(), String> {
@@ -70,7 +81,6 @@ fn write_then_rename(tmp: &Path, target: &Path, contents: &[u8]) -> io::Result<(
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
-    use std::path::PathBuf;
 
     struct TempDir(PathBuf);
 
@@ -216,5 +226,34 @@ mod tests {
         assert!(!allowed("dev/my-app/.mcp.json"));
         assert!(!allowed("/Users/alice/dev/../.mcp.json"));
         assert!(!allowed("/tmp/copy/../copy/claude.json"));
+    }
+
+    #[test]
+    fn overrides_only_when_the_variable_is_set_and_not_empty() {
+        assert_eq!(claude_json_override(None), None);
+        assert_eq!(claude_json_override(Some(OsString::new())), None);
+    }
+
+    #[test]
+    fn resolves_the_override_to_the_real_path() {
+        let dir = TempDir::new("override");
+        fs::create_dir(dir.path("real")).unwrap();
+        fs::write(dir.path("real/claude.json"), "{}").unwrap();
+        symlink("real", dir.path("link")).unwrap();
+
+        let resolved = claude_json_override(Some(dir.path("link/claude.json").into()));
+
+        let real_dir = fs::canonicalize(&dir.0).unwrap();
+        assert_eq!(resolved, Some(real_dir.join("real/claude.json")));
+    }
+
+    #[test]
+    fn keeps_an_override_that_does_not_exist_as_given() {
+        let missing = PathBuf::from("/nonexistent/mcp-configure/claude.json");
+
+        assert_eq!(
+            claude_json_override(Some(missing.clone().into())),
+            Some(missing)
+        );
     }
 }

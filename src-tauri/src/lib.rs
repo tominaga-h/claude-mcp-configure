@@ -2,8 +2,9 @@ mod files;
 
 use std::path::PathBuf;
 use tauri::{Manager, State};
+use tauri_plugin_fs::FsExt;
 
-/// 起動時に決めた `~/.claude.json` のパス。
+/// 起動時に決めた `~/.claude.json` のパス。`MCP_CONFIGURE_CLAUDE_JSON` で差し替えられる。
 struct ClaudeJson(PathBuf);
 
 #[tauri::command]
@@ -28,7 +29,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let claude_json = app.path().home_dir()?.join(".claude.json");
+            let env = std::env::var_os(files::CLAUDE_JSON_ENV);
+            let claude_json = match files::claude_json_override(env) {
+                Some(path) => {
+                    // capabilities は $HOME/.claude.json しか許していないので、差し替え先も読めるようにする。
+                    // 開発用のコピーなので、fs プラグインのすべてのコマンドに許すことになっても構わない
+                    app.fs_scope().allow_file(&path)?;
+                    path
+                }
+                None => app.path().home_dir()?.join(".claude.json"),
+            };
             app.manage(ClaudeJson(claude_json));
             Ok(())
         })
