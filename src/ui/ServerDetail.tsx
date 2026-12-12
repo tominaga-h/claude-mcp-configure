@@ -42,9 +42,9 @@ export function ServerDetail() {
   const server = ref === null ? undefined : servers.get(ref.name);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col">
+    <main className="flex min-w-0 flex-1 flex-col bg-background">
       <Toolbar />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
         {ref === null || server === undefined ? (
           <p className="py-6 text-center text-muted-foreground">
             {scopeIsEmpty ? "サーバーがありません" : "サーバーを選んでください"}

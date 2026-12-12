@@ -26,7 +26,8 @@ export function Sidebar() {
   const [registering, setRegistering] = useState(false);
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col gap-4 border-r bg-muted/40 p-3">
+    // 上の余白に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
+    <aside data-tauri-drag-region className="flex w-64 shrink-0 flex-col gap-4 px-3 pt-13 pb-3">
       <SidebarItem
         icon={<Globe className="size-5 text-primary" aria-hidden />}
         selected={global}

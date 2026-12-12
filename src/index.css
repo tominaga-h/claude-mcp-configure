@@ -123,11 +123,11 @@
   * {
     @apply border-border outline-ring/50;
     }
+  /* 背景は塗らず、サイドバーの下にウィンドウの半透明（vibrancy）を見せる。一覧と詳細は自分で塗る。
+     color-scheme でスクロールバーやフォーム部品も OS の外観に合わせる */
+  html,
   body {
-    @apply bg-background text-foreground;
-    }
-  /* スクロールバーやフォーム部品も OS の外観に合わせる */
-  html {
+    @apply bg-transparent text-foreground;
     color-scheme: light dark;
     }
   html {

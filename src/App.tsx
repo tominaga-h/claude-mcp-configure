@@ -17,7 +17,7 @@ export default function App() {
   }, [loadClaudeJson]);
 
   return (
-    <div className="flex h-screen bg-background text-sm text-foreground">
+    <div className="flex h-screen text-sm text-foreground">
       <Sidebar />
       {load.status === "ready" ? (
         <>
@@ -25,7 +25,7 @@ export default function App() {
           <ServerDetail />
         </>
       ) : (
-        <main className="flex flex-1 items-center justify-center p-6">
+        <main className="flex flex-1 items-center justify-center border-l bg-background p-6">
           {load.status === "loading" ? (
             <p className="text-muted-foreground">読み込み中…</p>
           ) : (

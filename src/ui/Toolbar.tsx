@@ -9,7 +9,8 @@ export function Toolbar() {
   const saving = saveState.status === "saving";
 
   return (
-    <div className="flex items-center justify-end gap-2 p-3">
+    // タイトルバーの高さにそろえ、空いたところをつかんでウィンドウを動かせるようにする
+    <div data-tauri-drag-region="deep" className="flex min-h-13 shrink-0 items-center justify-end gap-2 border-b px-4 py-2">
       {saveState.status === "error" ? (
         <p role="alert" className="min-w-0 flex-1 text-xs break-all text-destructive">
           保存できませんでした: {saveState.message}
