@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Box, CircleAlert, Plus, Search } from "lucide-react";
+import { Box, CircleAlert, Layers, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,7 @@ import { locationOf, refKey, sameRef, type ServerRef } from "@/core/location";
 import type { ParsedServer } from "@/core/model";
 import { matchesQuery, scopeLabel, serverKind, serverSummary } from "@/core/view";
 import { cn } from "@/lib/utils";
-import { draftStatus, isDisabled, scopeServers, useStore } from "@/state/store";
+import { draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "@/state/store";
 import { AddServerSheet } from "./AddServerSheet";
 
 export function ServerList() {
@@ -83,6 +83,7 @@ function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; ser
   const invalid = useStore((state) => state.invalidForms.get(serverRef.location)?.has(serverRef.name) ?? false);
   const changed = useStore((state) => draftStatus(state).changed.get(serverRef.location)?.has(serverRef.name) ?? false);
   const disabled = useStore((state) => isDisabled(state, serverRef));
+  const overridden = useStore((state) => overridersOf(state, serverRef).length > 0);
 
   return (
     <li>
@@ -113,6 +114,15 @@ function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; ser
               <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存" />
             )}
             {invalid && <Badge variant="destructive">入力エラー</Badge>}
+            {overridden && (
+              <span title="より優先されるスコープの同じ名前のサーバーに上書きされています" className="flex shrink-0">
+                <Layers
+                  className={cn("size-3.5", selected ? "text-primary-foreground/80" : "text-muted-foreground")}
+                  role="img"
+                  aria-label="上書きされています"
+                />
+              </span>
+            )}
           </div>
           <div
             className={cn(

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Box, CircleAlert, Trash2 } from "lucide-react";
+import { Box, CircleAlert, Info, Trash2 } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,12 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
 import { locationOf, refKey, type ServerRef } from "@/core/location";
-import type { ParsedServer, ServerMap, ServerName } from "@/core/model";
+import type { ParsedServer, ServerLocation, ServerMap, ServerName } from "@/core/model";
+import { abbreviateHome } from "@/core/projects";
 import { fileOf } from "@/core/save";
 import { literalSecrets } from "@/core/secrets";
 import { validateServer } from "@/core/validate";
 import { previewLines, scopeLabel } from "@/core/view";
-import { fileLabel, isDisabled, otherNames, scopeServers, serversAt, useStore } from "@/state/store";
+import { fileLabel, isDisabled, otherNames, overridersOf, scopeServers, serversAt, useStore } from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
 import { SecretWarning } from "./SecretWarning";
 import { FieldLabel, ServerFields } from "./ServerFields";
@@ -106,7 +108,40 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
         server.status === "invalid" && <Problems problems={server.problems} />
       )}
       <SecretWarning secrets={secrets} />
+      <OverrideNotice serverRef={serverRef} />
       <JsonPreview fileName={previewFile.split("/").at(-1) ?? previewFile} lines={preview(name, server, form, revealed)} />
+    </div>
+  );
+}
+
+/** 同じ名前のサーバーが、より優先されるスコープにあるときの知らせ（F-30）。 */
+function OverrideNotice({ serverRef }: { serverRef: ServerRef }) {
+  const overriders = useStore(useShallow((state) => overridersOf(state, serverRef)));
+  const home = useStore((state) => (state.load.status === "ready" ? state.load.home : ""));
+  if (overriders.length === 0) return null;
+  // 上書きするのは local か project だけ（user はいちばん弱い）
+  const where = (location: ServerLocation) =>
+    location.scope === "user"
+      ? "グローバル"
+      : `${abbreviateHome(location.project, home)} の ${location.scope === "local" ? "local スコープ" : "project スコープ（.mcp.json）"}`;
+
+  return (
+    <div role="note" className="flex gap-2 text-sm text-muted-foreground">
+      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+      {overriders.length === 1 ? (
+        <p>{where(overriders[0])}で上書きされています</p>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1">
+          <p>次の {overriders.length} か所で上書きされています</p>
+          <ul className="list-disc pl-5">
+            {overriders.map((location) => (
+              <li key={where(location)} className="break-all">
+                {where(location)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

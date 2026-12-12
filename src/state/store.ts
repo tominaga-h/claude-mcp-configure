@@ -13,8 +13,17 @@ import {
   type LocationKey,
   type ServerRef,
 } from "@/core/location";
-import type { ClaudeJsonModel, OkServer, ParsedServer, ProjectPath, ServerMap, ServerName } from "@/core/model";
+import type {
+  ClaudeJsonModel,
+  OkServer,
+  ParsedServer,
+  ProjectPath,
+  ServerLocation,
+  ServerMap,
+  ServerName,
+} from "@/core/model";
 import { parseClaudeJson } from "@/core/parse";
+import { activeServers, overriddenBy, type ActiveServers } from "@/core/precedence";
 import {
   abbreviateHome,
   disabledMcpjsonServers,
@@ -296,6 +305,26 @@ export function isDisabled({ load }: State, ref: ServerRef): boolean {
   const location = locationOf(ref.location);
   if (load.status !== "ready" || location.scope !== "project") return false;
   return disabledMcpjsonServers(load.model, location.project).has(ref.name);
+}
+
+/**
+ * 上書きの判定に使う、場所ごとの効いているサーバー。対象は ~/.claude.json のすべてのプロジェクトの local と、
+ * 読み込んだ `.mcp.json`、下書きにだけあるプロジェクト。下書きの名前で判定する。
+ */
+export const activeServerList = memoSelector(
+  (state: State) => [state.load, state.mcpFiles, state.working] as const,
+  ([load, mcpFiles, working]): ActiveServers[] => {
+    if (load.status !== "ready") return [];
+    const drafted = [...working.keys()].map(locationOf).flatMap((at) => (at.scope === "user" ? [] : [at.project]));
+    const projects = [...load.model.projects.keys(), ...mcpFiles.keys(), ...drafted];
+    return activeServers(load.model, projects, (at) => serversAt({ load, mcpFiles, working }, locationKey(at)));
+  },
+);
+
+/** ref のサーバーを上書きしている場所（F-30）。無効のサーバーは効いていないので、上書きされることもない。 */
+export function overridersOf(state: State, ref: ServerRef): ServerLocation[] {
+  if (isDisabled(state, ref)) return [];
+  return overriddenBy(locationOf(ref.location), ref.name, activeServerList(state));
 }
 
 type Ready = Extract<LoadState, { status: "ready" }>;
