@@ -16,6 +16,18 @@ fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 log="$(mktemp -t mcp-configure-dev)"
 
+# 前回の起動が残っていると、新しいアプリは起動できないのに古いウィンドウを撮ってしまう
+if lsof -nP -iTCP:1420 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "ポート 1420 が使用中です（前回の開発サーバーが残っています）。止めてから実行してください:" >&2
+  lsof -nP -iTCP:1420 -sTCP:LISTEN >&2
+  exit 1
+fi
+if pgrep -f "target/debug/mcp-configure" >/dev/null 2>&1; then
+  echo "mcp-configure がすでに起動しています。終了してから実行してください:" >&2
+  pgrep -fl "target/debug/mcp-configure" >&2
+  exit 1
+fi
+
 MCP_CONFIGURE_CLAUDE_JSON="$copy" pnpm --dir "$root" tauri dev >"$log" 2>&1 &
 pid=$!
 kill_tree() {
