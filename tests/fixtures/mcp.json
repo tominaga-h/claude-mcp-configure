@@ -1,0 +1,16 @@
+{
+  "$schema": "https://example.com/schemas/mcp.json",
+  "mcpServers": {
+    "browser": {
+      "command": "npx",
+      "args": ["-y", "@example/browser-mcp@latest"]
+    },
+    "tickets": {
+      "type": "sse",
+      "url": "https://tickets.example.com/sse",
+      "headers": {
+        "Authorization": "Bearer ${TICKETS_TOKEN}"
+      }
+    }
+  }
+}
