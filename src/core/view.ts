@@ -70,6 +70,33 @@ export function previewLines(
   return `${JSON.stringify(name)}: ${JSON.stringify(value, null, 2)}`.split("\n");
 }
 
+/** プレビューの色分けの単位。つなぐと元の行に戻る。 */
+export type JsonToken = { kind: "key" | "string" | "literal" | "punctuation"; text: string };
+
+/** 文字列（直後に `:` があればキー）か、数値・true・false・null。それ以外は記号と空白。 */
+const JSON_TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g;
+
+/** previewLines の 1 行を色分けのために分ける。JSON.stringify の出力なので、文字列が行をまたぐことはない。 */
+export function jsonTokens(line: string): JsonToken[] {
+  const tokens: JsonToken[] = [];
+  let end = 0;
+  const push = (kind: JsonToken["kind"], text: string) => {
+    if (text !== "") tokens.push({ kind, text });
+  };
+  for (const match of line.matchAll(JSON_TOKEN)) {
+    push("punctuation", line.slice(end, match.index));
+    const [text, string, colon] = match;
+    if (string === undefined) push("literal", text);
+    else {
+      push(colon === undefined ? "string" : "key", string);
+      push("punctuation", colon ?? "");
+    }
+    end = match.index + text.length;
+  }
+  push("punctuation", line.slice(end));
+  return tokens;
+}
+
 function maskSecrets(entry: unknown): unknown {
   if (!isObject(entry)) return entry;
   return Object.fromEntries(

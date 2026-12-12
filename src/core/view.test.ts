@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import claudeJson from "../../tests/fixtures/claude.json?raw";
 import type { ParsedServer, ParseError, ServerMap, ServerName } from "./model";
 import { parseClaudeJson } from "./parse";
-import { filterServers, MASK, parseErrorMessage, previewLines, serverSummary } from "./view";
+import { filterServers, jsonTokens, MASK, parseErrorMessage, previewLines, serverSummary } from "./view";
 
 function userServers(text: string): ServerMap {
   const result = parseClaudeJson(text);
@@ -161,5 +161,32 @@ describe("parseErrorMessage", () => {
     { kind: "invalid-field", path: "mcpServers", message: "must be an object" },
   ])("$kind を含める", (error) => {
     expect(parseErrorMessage(error)).toContain(error.kind);
+  });
+});
+
+describe("jsonTokens", () => {
+  it("キーと文字列の値を分け、つなぐと元の行に戻る", () => {
+    const line = `  "args": ["-y", "a \\"quoted\\" b"],`;
+    const tokens = jsonTokens(line);
+
+    expect(tokens.map((token) => token.text).join("")).toBe(line);
+    expect(tokens.filter((token) => token.kind === "key").map((token) => token.text)).toEqual([`"args"`]);
+    expect(tokens.filter((token) => token.kind === "string").map((token) => token.text)).toEqual([
+      `"-y"`,
+      `"a \\"quoted\\" b"`,
+    ]);
+  });
+
+  it("数値・true / false / null は literal にする。文字列の中の数字は分けない", () => {
+    const tokens = jsonTokens(`  "timeout": 30, "on": true, "x": null, "port": "8080"`);
+
+    expect(tokens.filter((token) => token.kind === "literal").map((token) => token.text)).toEqual(["30", "true", "null"]);
+    expect(tokens.filter((token) => token.kind === "string").map((token) => token.text)).toEqual([`"8080"`]);
+  });
+
+  it("プレビューのどの行も、つなぐと元に戻る", () => {
+    const lines = previewLines("docs-search" as ServerName, server(fixture, "docs-search"), { mask: true });
+
+    expect(lines.map((line) => jsonTokens(line).map((token) => token.text).join(""))).toEqual(lines);
   });
 });
