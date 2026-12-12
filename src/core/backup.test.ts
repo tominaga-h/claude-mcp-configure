@@ -73,6 +73,18 @@ describe("backupsToPrune", () => {
     expect(backupsToPrune(all, "/a/.mcp.json.old/.mcp.json")).toEqual(lookalike.slice(0, 3));
   });
 
+  it("長いパスでも名前は 255 バイトに収まり、末尾が同じ別のパスとは混ざらない", () => {
+    // 日本語のディレクトリ名は符号化すると 1 文字 9 バイト。濁点が分かれた NFD ではさらに長い
+    const dir = "/Users/alice/Documents/プロジェクト/顧客管理システム/バックエンド".normalize("NFD");
+    const alice = `${dir}/.mcp.json`;
+    const bob = `${dir.replace("alice", "bob")}/.mcp.json`;
+    const names = [...backups(alice, 21), ...backups(bob, 22)];
+
+    for (const name of names) expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(255);
+    expect(backupsToPrune(shuffled(names), alice)).toEqual(backups(alice, 1));
+    expect(backupsToPrune(shuffled(names), bob)).toEqual(backups(bob, 2));
+  });
+
   it("日時の形をしていない名前は無視する", () => {
     const names = backups(claudeJson, 21);
     const prefix = "%2FUsers%2Falice%2F.claude.json";
