@@ -2,6 +2,12 @@
 export type ProjectPath = string & { readonly __brand: "ProjectPath" };
 export type ServerName = string & { readonly __brand: "ServerName" };
 
+/** user と local は `~/.claude.json`、project は `<project>/.mcp.json` に書かれる。 */
+export type ServerLocation =
+  | { scope: "user" }
+  | { scope: "local"; project: ProjectPath }
+  | { scope: "project"; project: ProjectPath };
+
 export type StdioConfig = {
   /** undefined はファイルに `type` キーが無かったことを表す（F-3）。 */
   type: "stdio" | undefined;
