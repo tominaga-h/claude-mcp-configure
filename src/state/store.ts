@@ -17,6 +17,13 @@ export type LoadState =
 
 export type Selection = { kind: "global" } | { kind: "project"; project: ProjectPath };
 
+/** 保存の進み具合。conflict のあいだは競合のダイアログを出す（S-5）。 */
+export type SaveState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "conflict"; names: ServerName[]; latestText: string }
+  | { status: "error"; message: string };
+
 export type State = {
   load: LoadState;
   /** グローバルのサーバーの下書き。保存するまでファイルには書かない（F-20）。 */
@@ -31,9 +38,13 @@ export type State = {
   query: string;
   /** env / headers の値を伏せずに見せているサーバー（F-70）。 */
   revealed: ReadonlySet<ServerName>;
+  saveState: SaveState;
   loadClaudeJson: () => Promise<void>;
-  /** 読み込んだ（または保存した）テキストを比べ元にし、下書きをそこから作り直す。 */
-  setLoaded: (path: string, text: string) => void;
+  /**
+   * 読み込んだ（または保存した）テキストを比べ元にし、下書きをそこから作り直す。
+   * working を渡せば、下書きはそれにする。
+   */
+  setLoaded: (path: string, text: string, working?: ServerMap) => void;
   selectServer: (name: ServerName) => void;
   setQuery: (query: string) => void;
   toggleReveal: (name: ServerName) => void;
@@ -53,6 +64,7 @@ export const useStore = create<State>()((set, get) => ({
   selectedServer: null,
   query: "",
   revealed: new Set(),
+  saveState: { status: "idle" },
 
   loadClaudeJson: async () => {
     let path: string;
@@ -67,16 +79,17 @@ export const useStore = create<State>()((set, get) => ({
     get().setLoaded(path, text);
   },
 
-  setLoaded: (path, text) =>
+  setLoaded: (path, text, working) =>
     set((state) => {
       const parsed = parseClaudeJson(text);
       if (!parsed.ok) return { load: { status: "error", message: parseErrorMessage(parsed.error) } };
       const model = parsed.value;
+      const next = working ?? model.user;
       return {
         load: { status: "ready", path, text, model },
-        working: model.user,
+        working: next,
         invalidForms: new Map(),
-        selectedServer: pickSelection(model.user, state.query, state.selectedServer),
+        selectedServer: pickSelection(next, state.query, state.selectedServer),
       };
     }),
 
@@ -120,6 +133,7 @@ export const useStore = create<State>()((set, get) => ({
         working,
         invalidForms: new Map(),
         selectedServer: pickSelection(working, state.query, state.selectedServer),
+        saveState: { status: "idle" },
       };
     }),
 }));

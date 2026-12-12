@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { Box, CircleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
 import type { ParsedServer, ServerName } from "@/core/model";
@@ -10,6 +9,7 @@ import { previewLines } from "@/core/view";
 import { otherNames, selectedServers, useStore } from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
 import { FieldLabel, ServerFields } from "./ServerFields";
+import { Toolbar } from "./Toolbar";
 
 export function ServerDetail() {
   const servers = useStore(selectedServers);
@@ -33,12 +33,7 @@ export function ServerDetail() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col">
-      <div className="flex justify-end gap-2 p-3">
-        <Button variant="outline" disabled>
-          元に戻す
-        </Button>
-        <Button disabled>保存</Button>
-      </div>
+      <Toolbar />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
         {name === null || server === undefined ? (
           <p className="py-6 text-center text-muted-foreground">

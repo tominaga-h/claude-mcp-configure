@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
+import { ConflictDialog } from "@/ui/ConflictDialog";
+import { QuitGuard } from "@/ui/QuitGuard";
 import { ServerDetail } from "@/ui/ServerDetail";
 import { ServerList } from "@/ui/ServerList";
 import { Sidebar } from "@/ui/Sidebar";
@@ -32,6 +34,8 @@ export default function App() {
           )}
         </main>
       )}
+      <ConflictDialog />
+      <QuitGuard />
     </div>
   );
 }
