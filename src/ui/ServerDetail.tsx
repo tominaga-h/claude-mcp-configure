@@ -18,10 +18,12 @@ import { fromForm, toForm, type ServerForm } from "@/core/form";
 import { locationOf, refKey, type ServerRef } from "@/core/location";
 import type { ParsedServer, ServerMap, ServerName } from "@/core/model";
 import { fileOf } from "@/core/save";
+import { literalSecrets } from "@/core/secrets";
 import { validateServer } from "@/core/validate";
 import { previewLines, scopeLabel } from "@/core/view";
 import { fileLabel, isDisabled, otherNames, scopeServers, serversAt, useStore } from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
+import { SecretWarning } from "./SecretWarning";
 import { FieldLabel, ServerFields } from "./ServerFields";
 import { Toolbar } from "./Toolbar";
 
@@ -69,6 +71,8 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
     () => (form ? validateServer(form.name, form.config, otherNames(servers, name)) : {}),
     [form, servers, name],
   );
+  const shared = locationOf(location).scope === "project";
+  const secrets = useMemo(() => (shared && form ? literalSecrets(fromForm(form)[1].config) : []), [shared, form]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
@@ -101,6 +105,7 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
       ) : (
         server.status === "invalid" && <Problems problems={server.problems} />
       )}
+      <SecretWarning secrets={secrets} />
       <JsonPreview fileName={previewFile.split("/").at(-1) ?? previewFile} lines={preview(name, server, form, revealed)} />
     </div>
   );

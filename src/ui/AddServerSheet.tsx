@@ -24,45 +24,129 @@ import {
   type PasteDecision,
   type PastedServer,
 } from "@/core/paste";
+import { locationKey, locationOf, type LocationKey } from "@/core/location";
+import type { ProjectPath } from "@/core/model";
+import { abbreviateHome } from "@/core/projects";
+import { fileOf } from "@/core/save";
+import { literalSecrets, type LiteralSecret } from "@/core/secrets";
 import { hasErrors, validateServer } from "@/core/validate";
 import { serverKind, serverSummary } from "@/core/view";
-import { USER } from "@/core/location";
-import { serversAt, useStore } from "@/state/store";
+import { fileLabel, scopeLocations, serversAt, useStore, type State } from "@/state/store";
 import { FieldError } from "./FieldError";
+import { SecretWarning } from "./SecretWarning";
 import { ServerFields } from "./ServerFields";
 
-/** 「＋ 追加」のシート（F-10, F-11）。グローバルを選んでいるあいだは、保存先はグローバルに決まっている。 */
+/**
+ * 「＋ 追加」のシート（F-10, F-11）。グローバルを選んでいるあいだは、保存先はグローバルに決まっている。
+ * プロジェクトを選んでいるあいだは local と `.mcp.json` から選べ、初めは local。
+ */
 export function AddServerSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const close = () => onOpenChange(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>サーバーを追加</DialogTitle>
-          <DialogDescription>保存先: グローバル（~/.claude.json の mcpServers）。保存するまでファイルには書きません。</DialogDescription>
-        </DialogHeader>
-        <Tabs defaultValue="form">
-          <TabsList>
-            <TabsTrigger value="form">フォーム</TabsTrigger>
-            <TabsTrigger value="paste">JSON 貼り付け</TabsTrigger>
-          </TabsList>
-          <TabsContent value="form" className="flex flex-col gap-4 pt-2">
-            <FormTab onAdded={close} />
-          </TabsContent>
-          <TabsContent value="paste" className="flex flex-col gap-4 pt-2">
-            <PasteTab onAdded={close} />
-          </TabsContent>
-        </Tabs>
+        <AddServer onAdded={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
+/** シートを開くたびに作り直されるので、保存先や入力は開くたびに初めに戻る。 */
+function AddServer({ onAdded }: { onAdded: () => void }) {
+  const selection = useStore((state) => state.selection);
+  const [destination, setDestination] = useState(() => scopeLocations(selection)[0]);
+  const description = useStore((state) => destinationDescription(state, destination));
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>サーバーを追加</DialogTitle>
+        <DialogDescription>{description}保存するまでファイルには書きません。</DialogDescription>
+      </DialogHeader>
+      {selection.kind === "project" && (
+        <DestinationPicker project={selection.project} value={destination} onChange={setDestination} />
+      )}
+      <Tabs defaultValue="form">
+        <TabsList>
+          <TabsTrigger value="form">フォーム</TabsTrigger>
+          <TabsTrigger value="paste">JSON 貼り付け</TabsTrigger>
+        </TabsList>
+        <TabsContent value="form" className="flex flex-col gap-4 pt-2">
+          <FormTab destination={destination} onAdded={onAdded} />
+        </TabsContent>
+        <TabsContent value="paste" className="flex flex-col gap-4 pt-2">
+          <PasteTab destination={destination} onAdded={onAdded} />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+/** 保存先の選択（F-10）。`.mcp.json` を読めていないときは、書くと壊しうるので選べない。 */
+function DestinationPicker({
+  project,
+  value,
+  onChange,
+}: {
+  project: ProjectPath;
+  value: LocationKey;
+  onChange: (destination: LocationKey) => void;
+}) {
+  const local = locationKey({ scope: "local", project });
+  const shared = locationKey({ scope: "project", project });
+  const blocked = useStore((state) => mcpJsonBlocked(state, project));
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-medium">保存先</span>
+        <Select value={value} onValueChange={(next) => onChange(next as LocationKey)}>
+          <SelectTrigger className="w-80" aria-label="保存先">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={local}>local（~/.claude.json・自分だけ）</SelectItem>
+            <SelectItem value={shared} disabled={blocked !== null}>
+              .mcp.json（共有・リポジトリにコミットされる）
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {blocked !== null && <p className="text-xs text-muted-foreground">.mcp.json には追加できません: {blocked}</p>}
+    </div>
+  );
+}
+
+/** `.mcp.json` に追加できない理由。追加できれば null。 */
+function mcpJsonBlocked({ mcpFiles, dirs }: State, project: ProjectPath): string | null {
+  const file = mcpFiles.get(project);
+  if (file === undefined) return "読み込み中です";
+  if (file.status === "unreadable") return `読み込めませんでした（${file.message}）`;
+  if (file.status === "absent" && dirs.get(project) === false) return "ディレクトリが見つかりません";
+  return null;
+}
+
+function destinationDescription(state: State, destination: LocationKey): string {
+  if (state.load.status !== "ready") return "";
+  const location = locationOf(destination);
+  const file = fileLabel(state.load, fileOf(location));
+  switch (location.scope) {
+    case "user":
+      return `保存先: グローバル（${file} の mcpServers）。`;
+    case "local":
+      return `保存先: ${file} の ${abbreviateHome(location.project, state.load.home)} の mcpServers（自分だけ）。`;
+    case "project":
+      return state.mcpFiles.get(location.project)?.status === "absent"
+        ? `保存先: ${file}（まだ無いので、保存するときに作ります）。`
+        : `保存先: ${file}（リポジトリにコミットされるファイル）。`;
+  }
+}
+
 const NEW_SERVER: ServerForm = { name: "", config: { type: "stdio", command: "" }, unknownKeys: [] };
 
-function FormTab({ onAdded }: { onAdded: () => void }) {
-  const working = useStore((state) => serversAt(state, USER));
+function FormTab({ destination, onAdded }: { destination: LocationKey; onAdded: () => void }) {
+  const working = useStore((state) => serversAt(state, destination));
   const addServers = useStore((state) => state.addServers);
+  const shared = locationOf(destination).scope === "project";
   const [form, setForm] = useState(NEW_SERVER);
   const [revealed, setRevealed] = useState(false);
   // 空のフォームにいきなりエラーを並べないよう、追加を押すまではエラーを出さない
@@ -72,10 +156,12 @@ function FormTab({ onAdded }: { onAdded: () => void }) {
     [form, working],
   );
 
+  const secrets = useMemo(() => (shared ? literalSecrets(fromForm(form)[1].config) : []), [shared, form]);
+
   const add = () => {
     setSubmitted(true);
     if (hasErrors(errors)) return;
-    addServers(USER, [fromForm(form)]);
+    addServers(destination, [fromForm(form)]);
     onAdded();
   };
 
@@ -88,6 +174,7 @@ function FormTab({ onAdded }: { onAdded: () => void }) {
         onToggleReveal={() => setRevealed(!revealed)}
         onChange={setForm}
       />
+      <SecretWarning secrets={secrets} />
       <Footer>
         <Button onClick={add} disabled={submitted && hasErrors(errors)}>
           追加
@@ -97,8 +184,9 @@ function FormTab({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function PasteTab({ onAdded }: { onAdded: () => void }) {
-  const working = useStore((state) => serversAt(state, USER));
+function PasteTab({ destination, onAdded }: { destination: LocationKey; onAdded: () => void }) {
+  const working = useStore((state) => serversAt(state, destination));
+  const shared = locationOf(destination).scope === "project";
   const addServers = useStore((state) => state.addServers);
   const existing = useMemo(() => new Set<string>(working.keys()), [working]);
   const [text, setText] = useState("");
@@ -140,6 +228,7 @@ function PasteTab({ onAdded }: { onAdded: () => void }) {
               error={errors[index]}
               needsName={result?.ok === true && result.needsName}
               exists={existing.has(server.name)}
+              secrets={shared && server.status === "ok" ? literalSecrets(server.server.config) : []}
               onDecide={(decision) => decide(index, decision)}
               suggestName={() =>
                 uniqueName(server.name, new Set([...existing, ...decisions.map(({ name }) => name)]))
@@ -152,7 +241,7 @@ function PasteTab({ onAdded }: { onAdded: () => void }) {
         <Button
           disabled={add.length === 0}
           onClick={() => {
-            addServers(USER, add);
+            addServers(destination, add);
             onAdded();
           }}
         >
@@ -169,6 +258,7 @@ function PastedRow({
   error,
   needsName,
   exists,
+  secrets,
   onDecide,
   suggestName,
 }: {
@@ -177,6 +267,7 @@ function PastedRow({
   error: string | undefined;
   needsName: boolean;
   exists: boolean;
+  secrets: readonly LiteralSecret[];
   onDecide: (decision: PasteDecision) => void;
   suggestName: () => string;
 }) {
@@ -234,6 +325,7 @@ function PastedRow({
         <p className="text-xs text-muted-foreground">同じ名前のサーバーがあります。上書きするか、名前を変えて追加できます。</p>
       )}
       <p className="truncate font-mono text-xs text-muted-foreground">{serverSummary(server.server)}</p>
+      {decision.action !== "skip" && <SecretWarning secrets={secrets} />}
       <FieldError message={error} />
     </li>
   );

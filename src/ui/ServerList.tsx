@@ -38,7 +38,7 @@ export function ServerList() {
             className="pl-8"
           />
         </div>
-        <Button variant="outline" disabled={project !== null} onClick={() => setAdding(true)}>
+        <Button variant="outline" onClick={() => setAdding(true)}>
           <Plus aria-hidden />
           追加
         </Button>
