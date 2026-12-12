@@ -3,6 +3,7 @@ import type {
   ParseError,
   RemoteConfig,
   ServerConfig,
+  ServerLocation,
   ServerMap,
   ServerName,
 } from "./model";
@@ -25,18 +26,30 @@ export function isRemote(config: ServerConfig): config is RemoteConfig {
 
 /** 名前・command・URL の部分一致（大文字と小文字は区別しない）。読み取れないエントリは名前だけで比べる。 */
 export function filterServers(servers: ServerMap, query: string): [ServerName, ParsedServer][] {
+  return [...servers].filter(([name, server]) => matchesQuery(name, server, query));
+}
+
+export function matchesQuery(name: ServerName, server: ParsedServer, query: string): boolean {
   const needle = query.trim().toLowerCase();
-  const entries = [...servers];
-  if (needle === "") return entries;
-  return entries.filter(([name, server]) =>
-    searchableTexts(name, server).some((text) => text.toLowerCase().includes(needle)),
-  );
+  return needle === "" || searchableTexts(name, server).some((text) => text.toLowerCase().includes(needle));
 }
 
 function searchableTexts(name: ServerName, server: ParsedServer): string[] {
   if (server.status === "invalid") return [name];
   const { config } = server;
   return [name, isRemote(config) ? config.url : config.command];
+}
+
+/** スコープのバッジ（§4.2, §4.3）。 */
+export function scopeLabel(location: ServerLocation): string {
+  switch (location.scope) {
+    case "user":
+      return "グローバル";
+    case "local":
+      return "local";
+    case "project":
+      return ".mcp.json";
+  }
 }
 
 export function serverSummary(server: ParsedServer): string {

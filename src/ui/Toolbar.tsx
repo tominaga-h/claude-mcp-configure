@@ -3,7 +3,7 @@ import { save } from "@/state/save";
 import { draftStatus, useStore } from "@/state/store";
 
 export function Toolbar() {
-  const { edits, unsaved, blocked } = useStore(draftStatus);
+  const { changes, unsaved, blocked } = useStore(draftStatus);
   const saveState = useStore((state) => state.saveState);
   const revert = useStore((state) => state.revert);
   const saving = saveState.status === "saving";
@@ -20,7 +20,7 @@ export function Toolbar() {
       <Button variant="outline" disabled={!unsaved || saving} onClick={revert}>
         元に戻す
       </Button>
-      <Button disabled={edits.length === 0 || blocked || saving} onClick={() => void save()}>
+      <Button disabled={changes.length === 0 || blocked || saving} onClick={() => void save()}>
         {saving ? "保存中…" : "保存"}
       </Button>
     </div>

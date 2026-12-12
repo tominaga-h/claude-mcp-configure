@@ -3,18 +3,19 @@ import { Folder, Globe, Plus, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { USER } from "@/core/location";
 import { abbreviateHome, type SidebarProject } from "@/core/projects";
 import { cn } from "@/lib/utils";
 import { unregisterProject } from "@/state/projects";
-import { draftStatus, projectList, projectServerCount, useStore } from "@/state/store";
+import { draftStatus, projectList, projectServerCount, scopeLocations, serversAt, useStore } from "@/state/store";
 import { RegisterProjectDialog } from "./RegisterProjectDialog";
 
 export function Sidebar() {
   const ready = useStore((state) => state.load.status === "ready");
   const global = useStore((state) => state.selection.kind === "global");
   const selectScope = useStore((state) => state.selectScope);
-  const globalCount = useStore((state) => (state.load.status === "ready" ? state.working.size : null));
-  const { unsaved } = useStore(draftStatus);
+  const globalCount = useStore((state) => (state.load.status === "ready" ? serversAt(state, USER).size : null));
+  const unsaved = useStore((state) => draftStatus(state).unsavedLocations.has(USER));
   const projects = useStore(projectList);
   const [registering, setRegistering] = useState(false);
 
@@ -60,6 +61,10 @@ function ProjectItem({ project: { path, registered, hasVariant } }: { project: S
   const selectScope = useStore((state) => state.selectScope);
   const count = useStore((state) => projectServerCount(state, path));
   const missing = useStore((state) => state.dirs.get(path) === false);
+  const unsaved = useStore((state) => {
+    const { unsavedLocations } = draftStatus(state);
+    return scopeLocations({ kind: "project", project: path }).some((key) => unsavedLocations.has(key));
+  });
 
   const unregister = () =>
     unregisterProject(path).catch((error: unknown) => console.error("登録を解除できませんでした", error));
@@ -72,7 +77,7 @@ function ProjectItem({ project: { path, registered, hasVariant } }: { project: S
             icon={<Folder className="size-5 fill-current text-primary/80" aria-hidden />}
             selected={selected}
             onSelect={() => selectScope({ kind: "project", project: path })}
-            unsaved={false}
+            unsaved={unsaved}
             count={count}
           >
             <span className="min-w-0 flex-1 truncate" title={path}>

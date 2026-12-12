@@ -1,4 +1,4 @@
-import type { ClaudeJsonModel, ProjectPath, ServerMap } from "./model";
+import type { ClaudeJsonModel, ProjectPath, ServerMap, ServerName } from "./model";
 import { parseMcpJson } from "./parse";
 import { parseErrorMessage } from "./view";
 
@@ -87,6 +87,18 @@ export function resolveRegistration(
   const shown = find(listed);
   if (shown !== undefined) return { status: "listed", path: shown };
   return { status: "new", path: find([...model.projects.keys()]) ?? path };
+}
+
+/**
+ * `.mcp.json` のうち無効にしたサーバーの名前（F-41）。同じディレクトリが NFD と NFC の 2 つのキーで
+ * 入っていれば、どちらかで無効にしたものを含める。
+ */
+export function disabledMcpjsonServers(model: ClaudeJsonModel, project: ProjectPath): ReadonlySet<ServerName> {
+  return new Set(
+    [...model.projects]
+      .filter(([path]) => sameDirectory(path, project))
+      .flatMap(([, entry]) => entry.disabledMcpjsonServers),
+  );
 }
 
 /** 読み込んだ `.mcp.json`。absent はファイルが無いことで、保存すると作る（F-12）。 */

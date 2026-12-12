@@ -5,6 +5,7 @@ import type { ClaudeJsonModel, ProjectPath } from "./model";
 import { parseClaudeJson } from "./parse";
 import {
   abbreviateHome,
+  disabledMcpjsonServers,
   expandHome,
   mcpJsonPath,
   resolveRegistration,
@@ -144,5 +145,18 @@ describe("toMcpJsonFile", () => {
 
   it("JSON として読めなければ unreadable で、編集させない", () => {
     expect(toMcpJsonFile(`{"mcpServers": `).status).toBe("unreadable");
+  });
+});
+
+describe("disabledMcpjsonServers", () => {
+  it("そのプロジェクトで無効にした .mcp.json のサーバー", () => {
+    expect([...disabledMcpjsonServers(fixture, path("/Users/alice/dev/my-app"))]).toEqual(["browser"]);
+    expect(disabledMcpjsonServers(fixture, path("/Users/alice/dev/new-app")).size).toBe(0);
+  });
+
+  it("NFD と NFC のどちらのキーで無効にしても含める", () => {
+    const projects = { [NFD]: { disabledMcpjsonServers: ["a"] }, [NFC]: { disabledMcpjsonServers: ["b"] } };
+
+    expect([...disabledMcpjsonServers(model(JSON.stringify({ projects })), path(NFC))].sort()).toEqual(["a", "b"]);
   });
 });

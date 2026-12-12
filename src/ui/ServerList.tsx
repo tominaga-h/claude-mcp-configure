@@ -1,23 +1,25 @@
 import { useMemo, useState } from "react";
-import { Box, Plus, Search } from "lucide-react";
+import { Box, CircleAlert, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ParsedServer, ServerName } from "@/core/model";
-import { filterServers, serverKind, serverSummary } from "@/core/view";
+import { locationOf, refKey, sameRef, type ServerRef } from "@/core/location";
+import type { ParsedServer } from "@/core/model";
+import { matchesQuery, scopeLabel, serverKind, serverSummary } from "@/core/view";
 import { cn } from "@/lib/utils";
-import { draftStatus, selectedServers, useStore } from "@/state/store";
+import { draftStatus, isDisabled, scopeServers, useStore } from "@/state/store";
 import { AddServerSheet } from "./AddServerSheet";
 
 export function ServerList() {
-  const servers = useStore(selectedServers);
+  const servers = useStore(scopeServers);
   const query = useStore((state) => state.query);
   const setQuery = useStore((state) => state.setQuery);
-  const visible = useMemo(() => filterServers(servers, query), [servers, query]);
-  const { changed } = useStore(draftStatus);
-  const invalidForms = useStore((state) => state.invalidForms);
+  const visible = useMemo(
+    () => servers.filter(({ ref, server }) => matchesQuery(ref.name, server, query)),
+    [servers, query],
+  );
+  const project = useStore((state) => (state.selection.kind === "project" ? state.selection.project : null));
   const [adding, setAdding] = useState(false);
-  const global = useStore((state) => state.selection.kind === "global");
 
   return (
     <section className="flex w-80 shrink-0 flex-col border-r">
@@ -36,26 +38,22 @@ export function ServerList() {
             className="pl-8"
           />
         </div>
-        <Button variant="outline" disabled={!global} onClick={() => setAdding(true)}>
+        <Button variant="outline" disabled={project !== null} onClick={() => setAdding(true)}>
           <Plus aria-hidden />
           追加
         </Button>
         <AddServerSheet open={adding} onOpenChange={setAdding} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {project !== null && <McpJsonNotice />}
         {visible.length === 0 ? (
           <p className="px-3 py-6 text-center text-muted-foreground">
-            {servers.size === 0 ? "サーバーがありません" : "一致するサーバーがありません"}
+            {servers.length === 0 ? "サーバーがありません" : "一致するサーバーがありません"}
           </p>
         ) : (
           <ul className="flex flex-col gap-1">
-            {visible.map(([name, server]) => (
-              <ServerRow
-                key={name}
-                name={name}
-                server={server}
-                mark={invalidForms.has(name) ? "invalid" : changed.has(name) ? "changed" : undefined}
-              />
+            {visible.map(({ ref, server }) => (
+              <ServerRow key={refKey(ref)} serverRef={ref} server={server} showScope={project !== null} />
             ))}
           </ul>
         )}
@@ -64,18 +62,33 @@ export function ServerList() {
   );
 }
 
-/** changed は未保存の変更、invalid は入力チェックに通っていない入力があること。 */
-type RowMark = "changed" | "invalid" | undefined;
+/** 選んだプロジェクトの `.mcp.json` を読めなかったときと、読んでいる途中の知らせ。 */
+function McpJsonNotice() {
+  const file = useStore((state) =>
+    state.selection.kind === "project" ? state.mcpFiles.get(state.selection.project) : undefined,
+  );
+  if (file === undefined) return <p className="px-3 pb-2 text-xs text-muted-foreground">.mcp.json を読み込み中…</p>;
+  if (file.status !== "unreadable") return null;
+  return (
+    <div role="alert" className="mb-2 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <p className="min-w-0 break-all">.mcp.json を読み込めませんでした: {file.message}</p>
+    </div>
+  );
+}
 
-function ServerRow({ name, server, mark }: { name: ServerName; server: ParsedServer; mark: RowMark }) {
-  const selected = useStore((state) => state.selectedServer === name);
+function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; server: ParsedServer; showScope: boolean }) {
+  const selected = useStore((state) => sameRef(state.selectedServer, serverRef));
   const selectServer = useStore((state) => state.selectServer);
+  const invalid = useStore((state) => state.invalidForms.get(serverRef.location)?.has(serverRef.name) ?? false);
+  const changed = useStore((state) => draftStatus(state).changed.get(serverRef.location)?.has(serverRef.name) ?? false);
+  const disabled = useStore((state) => isDisabled(state, serverRef));
 
   return (
     <li>
       <button
         type="button"
-        onClick={() => selectServer(name)}
+        onClick={() => selectServer(serverRef)}
         aria-current={selected || undefined}
         className={cn(
           "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
@@ -85,16 +98,21 @@ function ServerRow({ name, server, mark }: { name: ServerName; server: ParsedSer
         <Box className="size-6 shrink-0" aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate font-medium">{name}</span>
+            <span className="truncate font-medium">{serverRef.name}</span>
             {server.status === "ok" ? (
               <Badge variant="secondary">{serverKind(server.config)}</Badge>
             ) : (
               <Badge variant="destructive">エラー</Badge>
             )}
-            {mark === "changed" && (
+            {showScope && (
+              <Badge variant="outline" className={cn(selected && "border-primary-foreground/50 text-primary-foreground")}>
+                {scopeLabel(locationOf(serverRef.location))}
+              </Badge>
+            )}
+            {changed && !invalid && (
               <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存" />
             )}
-            {mark === "invalid" && <Badge variant="destructive">入力エラー</Badge>}
+            {invalid && <Badge variant="destructive">入力エラー</Badge>}
           </div>
           <div
             className={cn(
@@ -105,7 +123,11 @@ function ServerRow({ name, server, mark }: { name: ServerName; server: ParsedSer
             {serverSummary(server)}
           </div>
         </div>
-        <span className="size-2.5 shrink-0 rounded-full bg-green-500" role="img" aria-label="有効" />
+        <span
+          className={cn("size-2.5 shrink-0 rounded-full", disabled ? "bg-zinc-400" : "bg-green-500")}
+          role="img"
+          aria-label={disabled ? "無効" : "有効"}
+        />
       </button>
     </li>
   );

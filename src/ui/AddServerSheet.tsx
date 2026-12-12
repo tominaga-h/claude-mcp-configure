@@ -26,7 +26,8 @@ import {
 } from "@/core/paste";
 import { hasErrors, validateServer } from "@/core/validate";
 import { serverKind, serverSummary } from "@/core/view";
-import { useStore } from "@/state/store";
+import { USER } from "@/core/location";
+import { serversAt, useStore } from "@/state/store";
 import { FieldError } from "./FieldError";
 import { ServerFields } from "./ServerFields";
 
@@ -60,7 +61,7 @@ export function AddServerSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 const NEW_SERVER: ServerForm = { name: "", config: { type: "stdio", command: "" }, unknownKeys: [] };
 
 function FormTab({ onAdded }: { onAdded: () => void }) {
-  const working = useStore((state) => state.working);
+  const working = useStore((state) => serversAt(state, USER));
   const addServers = useStore((state) => state.addServers);
   const [form, setForm] = useState(NEW_SERVER);
   const [revealed, setRevealed] = useState(false);
@@ -74,7 +75,7 @@ function FormTab({ onAdded }: { onAdded: () => void }) {
   const add = () => {
     setSubmitted(true);
     if (hasErrors(errors)) return;
-    addServers([fromForm(form)]);
+    addServers(USER, [fromForm(form)]);
     onAdded();
   };
 
@@ -97,7 +98,7 @@ function FormTab({ onAdded }: { onAdded: () => void }) {
 }
 
 function PasteTab({ onAdded }: { onAdded: () => void }) {
-  const working = useStore((state) => state.working);
+  const working = useStore((state) => serversAt(state, USER));
   const addServers = useStore((state) => state.addServers);
   const existing = useMemo(() => new Set<string>(working.keys()), [working]);
   const [text, setText] = useState("");
@@ -151,7 +152,7 @@ function PasteTab({ onAdded }: { onAdded: () => void }) {
         <Button
           disabled={add.length === 0}
           onClick={() => {
-            addServers(add);
+            addServers(USER, add);
             onAdded();
           }}
         >

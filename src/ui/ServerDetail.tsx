@@ -15,29 +15,54 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
-import type { ParsedServer, ServerName } from "@/core/model";
+import { locationOf, refKey, type ServerRef } from "@/core/location";
+import type { ParsedServer, ServerMap, ServerName } from "@/core/model";
+import { fileOf } from "@/core/save";
 import { validateServer } from "@/core/validate";
-import { previewLines } from "@/core/view";
-import { otherNames, selectedServers, useStore } from "@/state/store";
+import { previewLines, scopeLabel } from "@/core/view";
+import { fileLabel, isDisabled, otherNames, scopeServers, serversAt, useStore } from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
 import { FieldLabel, ServerFields } from "./ServerFields";
 import { Toolbar } from "./Toolbar";
 
+const EMPTY: ServerMap = new Map();
+
 export function ServerDetail() {
-  const servers = useStore(selectedServers);
-  const name = useStore((state) => state.selectedServer);
-  const invalidForm = useStore((state) => (name === null ? undefined : state.invalidForms.get(name)));
-  const path = useStore((state) => (state.load.status === "ready" ? state.load.path : ""));
-  const revealed = useStore((state) => name !== null && state.revealed.has(name));
+  const ref = useStore((state) => state.selectedServer);
+  const servers = useStore((state) => (ref === null ? EMPTY : serversAt(state, ref.location)));
+  const scopeIsEmpty = useStore((state) => scopeServers(state).length === 0);
+  const server = ref === null ? undefined : servers.get(ref.name);
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col">
+      <Toolbar />
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        {ref === null || server === undefined ? (
+          <p className="py-6 text-center text-muted-foreground">
+            {scopeIsEmpty ? "サーバーがありません" : "サーバーを選んでください"}
+          </p>
+        ) : (
+          <Detail serverRef={ref} server={server} servers={servers} />
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: ParsedServer; servers: ServerMap }) {
+  const { location, name } = serverRef;
+  const invalidForm = useStore((state) => state.invalidForms.get(location)?.get(name));
+  const revealed = useStore((state) => state.revealed.has(refKey(serverRef)));
+  const disabled = useStore((state) => isDisabled(state, serverRef));
+  const previewFile = useStore((state) =>
+    state.load.status === "ready" ? fileLabel(state.load, fileOf(locationOf(location))) : "",
+  );
   const toggleReveal = useStore((state) => state.toggleReveal);
   const editServer = useStore((state) => state.editServer);
-  // プロジェクトのサーバーは、編集と保存ができるようになるまで読むだけにする
-  const editable = useStore((state) => state.selection.kind === "global");
-  const server = name === null ? undefined : servers.get(name);
 
   // 入力チェックに通っていない入力があればそれを、なければ下書きをフォームに出す
   const form = useMemo(
-    () => invalidForm ?? (name !== null && server?.status === "ok" ? toForm(name, server) : undefined),
+    () => invalidForm ?? (server.status === "ok" ? toForm(name, server) : undefined),
     [invalidForm, name, server],
   );
   const errors = useMemo(
@@ -46,74 +71,61 @@ export function ServerDetail() {
   );
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col">
-      <Toolbar />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-        {name === null || server === undefined ? (
-          <p className="py-6 text-center text-muted-foreground">
-            {servers.size === 0 ? "サーバーがありません" : "サーバーを選んでください"}
-          </p>
-        ) : (
-          <div className="mx-auto flex max-w-2xl flex-col gap-6">
-            <header className="flex items-center gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted">
-                <Box className="size-8" aria-hidden />
+    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <header className="flex items-center gap-4">
+        <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted">
+          <Box className="size-8" aria-hidden />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+          <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
+          <Badge variant="secondary">{scopeLabel(locationOf(location))}</Badge>
+        </div>
+        <DeleteServerButton serverRef={serverRef} fileName={previewFile} />
+      </header>
+      {form ? (
+        <ServerFields
+          form={form}
+          errors={errors}
+          revealed={revealed}
+          onToggleReveal={() => toggleReveal(serverRef)}
+          onChange={(next) => editServer(serverRef, next)}
+          leading={
+            <>
+              <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
+              <div className="flex h-8 items-center">
+                <Switch id="server-enabled" checked={!disabled} disabled />
               </div>
-              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
-                <Badge variant="secondary">{editable ? "グローバル" : "local"}</Badge>
-              </div>
-              {editable && <DeleteServerButton name={name} />}
-            </header>
-            {form ? (
-              <fieldset disabled={!editable} className="contents">
-              <ServerFields
-                form={form}
-                errors={errors}
-                revealed={revealed}
-                onToggleReveal={() => toggleReveal(name)}
-                onChange={(next) => editServer(name, next)}
-                leading={
-                  <>
-                    <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
-                    <div className="flex h-8 items-center">
-                      <Switch id="server-enabled" checked disabled />
-                    </div>
-                  </>
-                }
-              />
-              </fieldset>
-            ) : (
-              server.status === "invalid" && <Problems problems={server.problems} />
-            )}
-            <JsonPreview fileName={fileName(path)} lines={preview(name, server, form, revealed)} />
-          </div>
-        )}
-      </div>
-    </main>
+            </>
+          }
+        />
+      ) : (
+        server.status === "invalid" && <Problems problems={server.problems} />
+      )}
+      <JsonPreview fileName={previewFile.split("/").at(-1) ?? previewFile} lines={preview(name, server, form, revealed)} />
+    </div>
   );
 }
 
 /** 確認のあと下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
-function DeleteServerButton({ name }: { name: ServerName }) {
+function DeleteServerButton({ serverRef, fileName }: { serverRef: ServerRef; fileName: string }) {
   const deleteServer = useStore((state) => state.deleteServer);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`${name} を削除`}>
+        <Button variant="ghost" size="icon" aria-label={`${serverRef.name} を削除`}>
           <Trash2 aria-hidden />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{name} を削除しますか？</AlertDialogTitle>
+          <AlertDialogTitle>{serverRef.name} を削除しますか？</AlertDialogTitle>
           <AlertDialogDescription>
-            一覧から消します。~/.claude.json から消えるのは、保存したときです。
+            一覧から消します。{fileName} から消えるのは、保存したときです。
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>キャンセル</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => deleteServer(name)}>
+          <AlertDialogAction variant="destructive" onClick={() => deleteServer(serverRef)}>
             削除
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -145,8 +157,4 @@ function Problems({ problems }: { problems: readonly string[] }) {
       </div>
     </div>
   );
-}
-
-function fileName(path: string): string {
-  return path.split(/[\\/]/).at(-1) ?? path;
 }
