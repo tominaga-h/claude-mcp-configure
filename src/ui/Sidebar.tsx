@@ -144,7 +144,7 @@ function SidebarItem({
       aria-current={selected ? "page" : undefined}
       className={cn(
         "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
-        selected ? "bg-accent font-medium text-accent-foreground" : "hover:bg-muted",
+        selected ? "bg-primary/15 font-medium" : "hover:bg-foreground/5",
       )}
     >
       {icon}
