@@ -34,7 +34,7 @@ tests/fixtures/  匿名化した .claude.json / .mcp.json のサンプル
 
 ### Phase 1: 土台と保存ロジック
 - [x] Task 1: Tauri v2 + React + Tailwind + shadcn/ui の雛形
-- [ ] Task 2: `~/.claude.json` を読み込んでモデルにする（core/parse）
+- [x] Task 2: `~/.claude.json` を読み込んでモデルにする（core/parse）
 - [ ] Task 3: MCP 部分だけを差し替える保存ロジック（core/patch）
 - [ ] Task 4: 安全な書き込み（atomic_write、バックアップ、パスの差し替え）
 
@@ -87,7 +87,8 @@ tests/fixtures/  匿名化した .claude.json / .mcp.json のサンプル
 | rename でパーミッションが `0644` に変わる | 中 | Rust の atomic_write で元のパーミッションを引き継ぐ（Task 4） |
 | fs プラグインの許可範囲が広すぎる／狭すぎる | 中 | capabilities を `$HOME/.claude.json` とホーム配下の `.mcp.json` に絞り、Task 1 で読み書きできることを確かめる |
 | shadcn/ui の見た目が Web っぽくなる | 低 | Task 16 で色・角丸・フォント・余白を macOS に寄せる。機能を優先し、見た目は最後に詰める |
-| 1 万行を超える JSON の読み込みが遅い | 低 | 438KB で計測する（N-1）。jsonc-parser の `parseTree` は十分速いはずだが、Checkpoint 4 で確かめる |
+| 同じディレクトリが NFD / NFC の別キーで `projects` に重複している（実ファイルで確認済み） | 中 | キーは正規化せず別エントリとして扱い、サイドバーで「別表記あり」を示す（Task 9）。上書き関係の判定では両方を同じパスとして扱う（Task 12） |
+| 1 万行を超える JSON の読み込みが遅い | 低 | 実ファイル（約 430KB）の parse は 8.1 ms（Task 2 で計測）。Checkpoint 4 で起動全体を測る |
 
 ## 未決事項
 

@@ -36,12 +36,12 @@
 **内容:** `.claude.json` / `.mcp.json` のテキストを受け取り、サーバーのモデル（スコープ、プロジェクトパス、名前、種類、command/args/env、url/headers、不明なキー）に変換する純粋関数を作る。`type` が無いものは stdio として扱うが、「元は `type` が無かった」ことを覚えておく（F-3）。不明なキーは値ごと保持する（F-4）。`disabledMcpjsonServers` も読む。匿名化したフィクスチャを `tests/fixtures/` に用意する（`aws-mcp` のような不明キー入り、`type` 無し、http、101 件の projects を模したもの）。
 
 **受け入れ基準:**
-- [ ] user / local / `.mcp.json` のサーバーがスコープ付きで取り出せる
-- [ ] `type` 無しのエントリが stdio になり、元に `type` が無かったことがわかる
-- [ ] 不明なキーが値ごと保持され、一覧として取り出せる
+- [x] user / local / `.mcp.json` のサーバーがスコープ付きで取り出せる
+- [x] `type` 無しのエントリが stdio になり、元に `type` が無かったことがわかる
+- [x] 不明なキーが値ごと保持され、一覧として取り出せる
 
 **確認:**
-- [ ] `pnpm test` が通る
+- [x] `pnpm test` が通る
 
 **依存:** Task 1
 **触るファイル:** `src/core/model.ts`、`src/core/parse.ts`、`src/core/parse.test.ts`、`tests/fixtures/*`
@@ -60,6 +60,8 @@
 
 **確認:**
 - [ ] `pnpm test` が通る（438KB 相当のフィクスチャでも確かめる）
+
+**注意:** `JSON.parse` は数字だけのキー（例: サーバー名 `"1"`）をオブジェクトの先頭に並べ替える。差し替え位置やキー順は jsonc-parser の `parseTree` から取ること（Task 2 で判明）。
 
 **依存:** Task 2
 **触るファイル:** `src/core/patch.ts`、`src/core/patch.test.ts`、`src/core/conflict.ts`、`src/core/conflict.test.ts`
@@ -189,6 +191,8 @@
 
 **確認:**
 - [ ] `pnpm test`（core/appdata のテスト）と `pnpm build` が通る
+
+**注意:** 実ファイルでは、同じディレクトリが NFD と NFC の 2 種類のパス文字列で `projects` に別々に登録されていることがある（例: 日本語を含むパス）。キーは書き換えずに別エントリとして扱い、表示上は同じパスに見えるので区別できる印（例: 「別表記あり」）を出す。どちらに書き込むかは、MCP 設定を持つほうを優先する（Task 2 で判明）。
 
 **依存:** Checkpoint 2
 **触るファイル:** `src/core/appdata.ts`、`src/core/appdata.test.ts`、`src/ui/Sidebar.tsx`、`src/ui/RegisterProjectDialog.tsx`
