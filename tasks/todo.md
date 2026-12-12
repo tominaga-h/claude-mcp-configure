@@ -102,13 +102,13 @@
 **内容:** zustand ストアを作り、起動時にファイルを読み込む。サイドバーに「グローバル」（件数バッジ付き）を出し、起動時に選択する。中央にサーバー一覧（名前、種類バッジ、要約、状態の丸）と検索欄を、右に詳細（フォームを読み取り専用で表示）と、保存先ファイル名つきの JSON プレビュー（行番号付き）を表示する。`env` / `headers` の値は伏せ字にし、目のアイコンで切り替える（F-70）。不明なキーがあれば警告を出す（F-4）。
 
 **受け入れ基準:**
-- [ ] 起動直後にグローバルが選択され、トップの `mcpServers` が全件出る（SPEC §9 の 1 つ目）
-- [ ] 検索欄で名前・command・URL の部分一致で絞り込める
-- [ ] `env` の値が一覧・詳細・プレビューのすべてで伏せ字になっている
+- [x] 起動直後にグローバルが選択され、トップの `mcpServers` が全件出る（SPEC §9 の 1 つ目）
+- [x] 検索欄で名前・command・URL の部分一致で絞り込める
+- [x] `env` の値が一覧・詳細・プレビューのすべてで伏せ字になっている
 
 **確認:**
-- [ ] `pnpm build` が通る
-- [ ] 手動: フィクスチャのコピーを読み込んで表示を確かめる
+- [x] `pnpm build` が通る
+- [x] 手動: フィクスチャのコピーを読み込んで表示を確かめる
 
 **依存:** Task 2
 **触るファイル:** `src/state/store.ts`、`src/ui/Sidebar.tsx`、`src/ui/ServerList.tsx`、`src/ui/ServerDetail.tsx`、`src/ui/JsonPreview.tsx`
@@ -127,6 +127,8 @@
 
 **確認:**
 - [ ] `pnpm test`（core/validate のテスト）と `pnpm build` が通る
+
+**注意:** 検索で一覧から外れたサーバーが、詳細には選択されたまま表示される（Task 5 の確認で判明）。絞り込みの結果に選択中のサーバーが無いときは、詳細を空にするか先頭を選ぶ。
 
 **依存:** Task 5
 **触るファイル:** `src/core/validate.ts`、`src/core/validate.test.ts`、`src/state/store.ts`、`src/ui/ServerDetail.tsx`、`src/ui/KeyValueEditor.tsx`
