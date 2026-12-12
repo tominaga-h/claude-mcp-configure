@@ -1,11 +1,22 @@
 import type { ProjectPath } from "@/core/model";
-import { directoryExists, readMcpJson, readRegisteredProjects, writeRegisteredProjects } from "@/io/fs";
+import { directoryExists, readMcpJson, readRegisteredProjects, readStash, writeRegisteredProjects } from "@/io/fs";
 import { projectList, useStore } from "./store";
 
-/** 登録したプロジェクトを読み、サイドバーの各プロジェクトの `.mcp.json` とディレクトリの有無を読む（F-2）。 */
+/**
+ * 登録したプロジェクトと退避先（disabled.json）を読み、サイドバーの各プロジェクトの `.mcp.json` と
+ * ディレクトリの有無を読む（F-2）。
+ */
 export async function loadProjects(): Promise<void> {
-  useStore.setState({ registered: await readRegisteredProjects() });
-  await Promise.all(projectList(useStore.getState()).map(({ path }) => loadProjectFiles(path)));
+  const [registered, stash] = await Promise.all([readRegisteredProjects(), readStash()]);
+  useStore.setState({ registered, stash });
+  await loadNewProjects();
+}
+
+/** サイドバーに出ているのに、まだ `.mcp.json` を読んでいないプロジェクトを読む。 */
+export async function loadNewProjects(): Promise<void> {
+  const { mcpFiles } = useStore.getState();
+  const fresh = projectList(useStore.getState()).filter(({ path }) => !mcpFiles.has(path));
+  await Promise.all(fresh.map(({ path }) => loadProjectFiles(path)));
 }
 
 async function loadProjectFiles(project: ProjectPath): Promise<void> {

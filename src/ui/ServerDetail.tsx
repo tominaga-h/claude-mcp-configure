@@ -16,15 +16,28 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
-import { locationOf, refKey, type ServerRef } from "@/core/location";
+import { isStashKey, locationOf, refKey, type ServerRef } from "@/core/location";
 import type { ParsedServer, ServerLocation, ServerMap, ServerName } from "@/core/model";
 import { abbreviateHome } from "@/core/projects";
-import { fileOf } from "@/core/save";
+import { fileOfKey } from "@/core/save";
 import { literalSecrets } from "@/core/secrets";
 import { validateServer } from "@/core/validate";
 import { previewLines, scopeLabel } from "@/core/view";
-import { fileLabel, isDisabled, otherNames, overridersOf, scopeServers, serversAt, useStore } from "@/state/store";
+import {
+  fileLabel,
+  isDisabled,
+  locationLabel,
+  otherNames,
+  overridersOf,
+  scopeServers,
+  serversAt,
+  STASH_FILE_LABEL,
+  toggleBlocked,
+  toggleDestination,
+  useStore,
+} from "@/state/store";
 import { JsonPreview } from "./JsonPreview";
+import { useNameRequest } from "./NameConflictDialog";
 import { SecretWarning } from "./SecretWarning";
 import { FieldLabel, ServerFields } from "./ServerFields";
 import { Toolbar } from "./Toolbar";
@@ -59,7 +72,7 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
   const revealed = useStore((state) => state.revealed.has(refKey(serverRef)));
   const disabled = useStore((state) => isDisabled(state, serverRef));
   const previewFile = useStore((state) =>
-    state.load.status === "ready" ? fileLabel(state.load, fileOf(locationOf(location))) : "",
+    state.load.status === "ready" ? fileLabel(state.load, fileOfKey(location)) : "",
   );
   const toggleReveal = useStore((state) => state.toggleReveal);
   const editServer = useStore((state) => state.editServer);
@@ -84,7 +97,10 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
-          <Badge variant="secondary">{scopeLabel(locationOf(location))}</Badge>
+          <div className="flex gap-1">
+            <Badge variant="secondary">{scopeLabel(locationOf(location))}</Badge>
+            {disabled && <Badge variant="outline">無効</Badge>}
+          </div>
         </div>
         <DeleteServerButton serverRef={serverRef} fileName={previewFile} />
       </header>
@@ -95,14 +111,7 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
           revealed={revealed}
           onToggleReveal={() => toggleReveal(serverRef)}
           onChange={(next) => editServer(serverRef, next)}
-          leading={
-            <>
-              <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
-              <div className="flex h-8 items-center">
-                <Switch id="server-enabled" checked={!disabled} disabled />
-              </div>
-            </>
-          }
+          leading={<EnabledSwitch serverRef={serverRef} server={server} disabled={disabled} />}
         />
       ) : (
         server.status === "invalid" && <Problems problems={server.problems} />
@@ -111,6 +120,56 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
       <OverrideNotice serverRef={serverRef} />
       <JsonPreview fileName={previewFile.split("/").at(-1) ?? previewFile} lines={preview(name, server, form, revealed)} />
     </div>
+  );
+}
+
+/**
+ * 有効・無効の切り替え（F-40, F-41）。user / local は退避先とのあいだで移し、移す先に同じ名前があれば
+ * 上書き・名前を変える・キャンセルを選ばせる（F-42）。
+ */
+function EnabledSwitch({ serverRef, server, disabled }: { serverRef: ServerRef; server: ParsedServer; disabled: boolean }) {
+  const setEnabled = useStore((state) => state.setEnabled);
+  const blocked = useStore((state) => toggleBlocked(state, serverRef, server));
+  const [dialog, ask] = useNameRequest();
+
+  const toggle = (enabled: boolean) => {
+    const state = useStore.getState();
+    const to = toggleDestination(serverRef, enabled);
+    if (to === null || state.load.status !== "ready") return setEnabled(serverRef, enabled);
+    ask({
+      name: serverRef.name,
+      taken: new Set(serversAt(state, to).keys()),
+      action: enabled ? "有効に戻す" : "無効にする",
+      destination: locationLabel(state.load, to),
+      onConfirm: (name) => setEnabled(serverRef, enabled, name),
+    });
+  };
+
+  return (
+    <>
+      <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
+      <div className="flex min-h-8 flex-col items-start justify-center gap-1">
+        <Switch
+          id="server-enabled"
+          checked={!disabled}
+          disabled={blocked !== null}
+          onCheckedChange={toggle}
+          title={blocked ?? undefined}
+        />
+        {blocked !== null ? (
+          <p className="text-xs text-muted-foreground">{blocked}</p>
+        ) : (
+          disabled && (
+            <p className="text-xs text-muted-foreground">
+              {isStashKey(serverRef.location)
+                ? `~/.claude.json から外し、${STASH_FILE_LABEL} に退避しています。有効にすると元の場所に戻します。`
+                : "~/.claude.json の disabledMcpjsonServers に名前を入れています。.mcp.json は変えません。"}
+            </p>
+          )
+        )}
+      </div>
+      {dialog}
+    </>
   );
 }
 

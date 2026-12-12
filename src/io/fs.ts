@@ -1,6 +1,6 @@
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { exists, mkdir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { parseRegisteredProjects, serializeRegisteredProjects } from "@/core/appdata";
+import { parseRegisteredProjects, serializeRegisteredProjects, toStashFile, type StashFile } from "@/core/appdata";
 import type { ProjectPath } from "@/core/model";
 import { mcpJsonPath, toMcpJsonFile, type McpJsonFile } from "@/core/projects";
 
@@ -47,6 +47,23 @@ export async function writeRegisteredProjects(paths: readonly ProjectPath[]): Pr
 
 async function registeredProjectsPath(): Promise<string> {
   return join(await appDataDir(), "projects.json");
+}
+
+/** 無効にしたサーバーの退避先（F-40）。無ければ空。読み取りに失敗したら unreadable にして、上書きさせない。 */
+export async function readStash(): Promise<StashFile> {
+  try {
+    const path = await join(await appDataDir(), "disabled.json");
+    return toStashFile(path, await readOptionalTextFile(path));
+  } catch (error) {
+    console.error("disabled.json を読み込めませんでした", error);
+    return { status: "unreadable", message: readErrorMessage(error) };
+  }
+}
+
+/** 退避先を書く。退避したサーバーの env / headers にはトークンが入りうるので、他人に読ませない。 */
+export async function writeStash(path: string, text: string): Promise<void> {
+  await mkdir(await appDataDir(), { recursive: true });
+  await writeTextFile(path, text, { mode: 0o600 });
 }
 
 function readErrorMessage(error: unknown): string {

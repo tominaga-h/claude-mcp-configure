@@ -3,19 +3,25 @@ import { Folder, Globe, Plus, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { USER } from "@/core/location";
 import { abbreviateHome, type SidebarProject } from "@/core/projects";
 import { cn } from "@/lib/utils";
 import { unregisterProject } from "@/state/projects";
 import { draftStatus, projectList, projectServerCount, scopeLocations, serversAt, useStore } from "@/state/store";
 import { RegisterProjectDialog } from "./RegisterProjectDialog";
 
+const GLOBAL = { kind: "global" } as const;
+
 export function Sidebar() {
   const ready = useStore((state) => state.load.status === "ready");
   const global = useStore((state) => state.selection.kind === "global");
   const selectScope = useStore((state) => state.selectScope);
-  const globalCount = useStore((state) => (state.load.status === "ready" ? serversAt(state, USER).size : null));
-  const unsaved = useStore((state) => draftStatus(state).unsavedLocations.has(USER));
+  const globalCount = useStore((state) =>
+    state.load.status === "ready" ? scopeLocations(GLOBAL).reduce((sum, key) => sum + serversAt(state, key).size, 0) : null,
+  );
+  const unsaved = useStore((state) => {
+    const { unsavedLocations } = draftStatus(state);
+    return scopeLocations(GLOBAL).some((key) => unsavedLocations.has(key));
+  });
   const projects = useStore(projectList);
   const [registering, setRegistering] = useState(false);
 

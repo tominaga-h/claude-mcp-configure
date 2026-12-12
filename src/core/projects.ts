@@ -12,11 +12,17 @@ export type SidebarProject = {
 };
 
 /**
- * サイドバーのプロジェクト（§4.1）。local の mcpServers が 1 件以上あるパスと、手動登録したパスを、
- * パスの辞書順に並べる。`.mcp.json` しかないパスは、登録していなければ出さない。
+ * サイドバーのプロジェクト（§4.1）。local の mcpServers が 1 件以上あるパスと、local のサーバーを無効にして
+ * 退避しているパス（stashed。有効に戻せるように）と、手動登録したパスを、パスの辞書順に並べる。
+ * `.mcp.json` しかないパスは、登録していなければ出さない。
  */
-export function sidebarProjects(model: ClaudeJsonModel, registered: readonly ProjectPath[]): SidebarProject[] {
-  const auto = [...model.projects].filter(([, project]) => project.servers.size > 0).map(([path]) => path);
+export function sidebarProjects(
+  model: ClaudeJsonModel,
+  registered: readonly ProjectPath[],
+  stashed: Iterable<ProjectPath> = [],
+): SidebarProject[] {
+  const withServers = [...model.projects].filter(([, project]) => project.servers.size > 0).map(([path]) => path);
+  const auto = [...withServers, ...stashed];
   const registeredPaths = new Set(registered);
   const spellings = new Map<string, number>();
   for (const path of new Set([...model.projects.keys(), ...registered])) {

@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { serializeRegisteredProjects } from "@/core/appdata";
-import type { ProjectPath } from "@/core/model";
+import { serializeRegisteredProjects, serializeStash } from "@/core/appdata";
+import type { ProjectPath, ServerName } from "@/core/model";
 import { applyJsonEdits, type JsonEdit } from "@/core/patch";
 import claudeJson from "../../tests/fixtures/claude.json?raw";
 import mcpJson from "../../tests/fixtures/mcp.json?raw";
@@ -24,6 +24,8 @@ const HOME_DIRECTORY = 21;
  * - /opt/work/tool: 登録したホームの外のパス。.mcp.json は読み取りが許可されていない
  * - mcp-only: .mcp.json だけがあり、~/.claude.json にも登録にも無いので、サイドバーに出ない
  * - empty-mcp: local の mcpServers が空なので、サイドバーに出ない（フィクスチャのまま）
+ * - disabled.json: グローバルの archive-search（有効に戻すと docs-search の後ろに入る）と、my-app の local の db
+ *   （local に同じ名前の db があるので、有効に戻すと名前の重なりのダイアログが出る）を無効にして退避している
  */
 const DEV = `${HOME}/dev`;
 const MY_APP = `${DEV}/my-app`;
@@ -67,6 +69,25 @@ const SHARED_LIB_MCP_JSON = `{
 }
 `;
 
+const STASH_JSON = serializeStash([
+  {
+    location: { scope: "user" },
+    name: "archive-search" as ServerName,
+    after: "docs-search" as ServerName,
+    server: { status: "ok", config: { type: undefined, command: "uvx", args: ["archive-search-mcp"] }, unknownKeys: [] },
+  },
+  {
+    location: { scope: "local", project: MY_APP as ProjectPath },
+    name: "db" as ServerName,
+    after: null,
+    server: {
+      status: "ok",
+      config: { type: "stdio", command: "node", args: ["./scripts/db-mcp-old.js"] },
+      unknownKeys: [],
+    },
+  },
+]);
+
 const MCP_ONLY_JSON = `{
   "mcpServers": {
     "only-here": { "command": "only-here-mcp" }
@@ -103,6 +124,7 @@ export function installBrowserMock(): void {
     [`${MCP_ONLY}/.mcp.json`, encode(MCP_ONLY_JSON)],
     [`${OUTSIDE_HOME}/.mcp.json`, encode(MCP_ONLY_JSON)],
     [`${APP_DATA}/projects.json`, encode(serializeRegisteredProjects([SHARED_LIB, OUTSIDE_HOME] as ProjectPath[]))],
+    [`${APP_DATA}/disabled.json`, encode(STASH_JSON)],
   ]);
   const dirs = new Set<string>([
     HOME,

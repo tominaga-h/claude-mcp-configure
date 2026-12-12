@@ -104,14 +104,27 @@ describe("diffServers", () => {
     ]);
   });
 
-  it("名前の変更は、古い名前を消して新しい名前で書く", () => {
+  it("名前の変更は、古い名前を消し、新しい名前を同じ位置（すぐ前のサーバーの後ろ）に書く", () => {
     const working = new Map(
       [...base].map(([key, server]) => [key === "events" ? name("events-v2") : key, server] as const),
     );
 
     expect(diffServers(user, base, working)).toEqual([
       { path: ["mcpServers", "events"], value: undefined },
-      { path: ["mcpServers", "events-v2"], value: { type: "sse", url: "https://events.example.com/sse" } },
+      {
+        path: ["mcpServers", "events-v2"],
+        value: { type: "sse", url: "https://events.example.com/sse" },
+        after: "docs-search",
+      },
+    ]);
+  });
+
+  it("先頭に入れた新しいサーバーは、先頭に足す", () => {
+    const added: OkServer = { status: "ok", config: { type: "stdio", command: "a" }, unknownKeys: [] };
+    const working = new Map([[name("first"), added as ParsedServer], ...base]);
+
+    expect(diffServers(user, base, working)).toEqual([
+      { path: ["mcpServers", "first"], value: { type: "stdio", command: "a" }, after: null },
     ]);
   });
 

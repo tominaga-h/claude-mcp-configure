@@ -34,7 +34,8 @@
       "identifier": "fs:allow-read-file",
       "allow": [
         { "path": "$HOME/.claude.json" },
-        { "path": "$HOME/**/.mcp.json" }
+        { "path": "$HOME/**/.mcp.json" },
+        { "path": "$APPDATA/disabled.json" }
       ]
     },
     {

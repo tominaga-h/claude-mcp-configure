@@ -1,5 +1,5 @@
-import type { ClaudeJsonModel, ProjectPath, ServerLocation, ServerMap, ServerName } from "./model";
-import { disabledMcpjsonServers, sameDirectory } from "./projects";
+import type { ProjectPath, ServerLocation, ServerMap, ServerName } from "./model";
+import { sameDirectory } from "./projects";
 
 /** 場所と、そこで効いているサーバーの名前。 */
 export type ActiveServers = { location: ServerLocation; names: ReadonlySet<ServerName> };
@@ -7,10 +7,11 @@ export type ActiveServers = { location: ServerLocation; names: ReadonlySet<Serve
 /**
  * 上書きの判定に使う、場所ごとの効いているサーバー。user、続いてプロジェクトのパスの順に local と `.mcp.json`。
  * `.mcp.json` の無効にしたサーバー（F-41）は効いていないので入れない。サーバーの無い場所も入れない。
- * serversAt は場所の今のサーバー（下書きがあれば下書き）を返す。
+ * serversAt は場所の今のサーバー（下書きがあれば下書き）を、disabledAt はプロジェクトの `.mcp.json` の
+ * 無効にしたサーバーの名前を返す。無効にした user / local のサーバーは退避先にあり、serversAt に出てこない。
  */
 export function activeServers(
-  model: ClaudeJsonModel,
+  disabledAt: (project: ProjectPath) => ReadonlySet<ServerName>,
   projects: Iterable<ProjectPath>,
   serversAt: (location: ServerLocation) => ServerMap,
 ): ActiveServers[] {
@@ -22,7 +23,7 @@ export function activeServers(
     names({ scope: "user" }),
     ...[...new Set(projects)].sort().flatMap((project) => [
       names({ scope: "local", project }),
-      names({ scope: "project", project }, disabledMcpjsonServers(model, project)),
+      names({ scope: "project", project }, disabledAt(project)),
     ]),
   ].filter((entry) => entry.names.size > 0);
 }

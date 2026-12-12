@@ -8,6 +8,9 @@ export type ServerLocation =
   | { scope: "local"; project: ProjectPath }
   | { scope: "project"; project: ProjectPath };
 
+/** `~/.claude.json` に書かれる場所。無効にすると、アプリの退避先に移す（F-40）。 */
+export type ClaudeJsonLocation = Exclude<ServerLocation, { scope: "project" }>;
+
 export type StdioConfig = {
   /** undefined はファイルに `type` キーが無かったことを表す（F-3）。 */
   type: "stdio" | undefined;

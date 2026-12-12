@@ -3,6 +3,7 @@ import { claudeJsonServers } from "./location";
 import type { ClaudeJsonModel, ProjectPath, ServerLocation, ServerMap, ServerName } from "./model";
 import { parseClaudeJson, parseMcpJson } from "./parse";
 import { activeServers, overriddenBy } from "./precedence";
+import { disabledMcpjsonServers } from "./projects";
 
 const name = (text: string) => text as ServerName;
 const path = (text: string) => text as ProjectPath;
@@ -36,7 +37,11 @@ function active(claude: object, mcp: Record<string, object> = {}) {
     location.scope === "project"
       ? (mcpServers.get(location.project) ?? new Map())
       : claudeJsonServers(model, location);
-  return activeServers(model, [...model.projects.keys(), ...mcpServers.keys()] as ProjectPath[], serversAt);
+  return activeServers(
+    (project) => disabledMcpjsonServers(model, project),
+    [...model.projects.keys(), ...mcpServers.keys()] as ProjectPath[],
+    serversAt,
+  );
 }
 
 describe("overriddenBy", () => {

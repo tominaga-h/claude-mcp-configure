@@ -96,8 +96,8 @@ function ServerRow({ serverRef, server, showScope }: { serverRef: ServerRef; ser
           selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
         )}
       >
-        <Box className="size-6 shrink-0" aria-hidden />
-        <div className="min-w-0 flex-1">
+        <Box className={cn("size-6 shrink-0", disabled && !selected && "opacity-50")} aria-hidden />
+        <div className={cn("min-w-0 flex-1", disabled && !selected && "opacity-60")}>
           <div className="flex items-center gap-2">
             <span className="truncate font-medium">{serverRef.name}</span>
             {server.status === "ok" ? (

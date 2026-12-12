@@ -1,14 +1,18 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { create } from "zustand";
+import { toStashFile, type StashFile } from "@/core/appdata";
 import { changedServers, diffServers } from "@/core/diff";
 import { fromForm, type ServerForm } from "@/core/form";
 import {
   claudeJsonServers,
+  isStashKey,
+  liveKey,
   locationKey,
   locationOf,
   refKey,
   sameRef,
+  stashKey,
   USER,
   type LocationKey,
   type ServerRef,
@@ -33,7 +37,8 @@ import {
   type McpJsonFile,
   type SidebarProject,
 } from "@/core/projects";
-import { fileOf, sameFile, type LocationEdits, type SaveFile } from "@/core/save";
+import { fileOfKey, sameFile, type ConfigFile, type LocationEdits, type McpjsonToggle, type SaveFile } from "@/core/save";
+import { predecessor, putServer, withoutServer } from "@/core/transfer";
 import { hasErrors, validateServer } from "@/core/validate";
 import { matchesQuery, parseErrorMessage } from "@/core/view";
 import { claudeJsonPath } from "@/io/paths";
@@ -57,9 +62,15 @@ export type SaveState =
   | { status: "error"; message: string };
 
 /** 競合したファイル。latestText は保存の直前に読み直したテキストで、`.mcp.json` が消えていれば null。 */
-export type FileConflict = { file: SaveFile; latestText: string | null; servers: ServerRef[] };
+export type FileConflict = { file: ConfigFile; latestText: string | null; servers: ServerRef[] };
 
 type FormsByName = ReadonlyMap<ServerName, ServerForm>;
+
+/** `.mcp.json` の場所ごとの、無効にする（true）か有効に戻す（false）かの下書き。 */
+type McpjsonDrafts = ReadonlyMap<LocationKey, ReadonlyMap<ServerName, boolean>>;
+
+/** 下書き。rebaseFile で、ファイルの比べ元と一緒に差し替える。 */
+export type Drafts = { working?: ReadonlyMap<LocationKey, ServerMap>; mcpjson?: McpjsonDrafts };
 
 export type State = {
   load: LoadState;
@@ -67,13 +78,21 @@ export type State = {
   registered: readonly ProjectPath[];
   /** サイドバーのプロジェクトの `.mcp.json`。読み込んだときか保存したときの状態で、下書きの比べ元になる。 */
   mcpFiles: ReadonlyMap<ProjectPath, McpJsonFile>;
+  /** 無効にした user / local のサーバーの退避先（disabled.json、F-40）。退避先の下書きの比べ元になる。 */
+  stash: StashFile | { status: "loading" };
   /** プロジェクトのディレクトリがあるか。undefined は確かめられなかった（警告を出さない）。 */
   dirs: ReadonlyMap<ProjectPath, boolean | undefined>;
   /**
    * 場所ごとの下書き。保存するまでファイルには書かない（F-20）。編集した場所だけが入り、
    * 入っていない場所は読み込んだときのまま。未保存かどうかは、比べ元との差分から決める。
+   * 無効にした user / local のサーバーは、退避先のキー（stashKey）の下書きに入る。
    */
   working: ReadonlyMap<LocationKey, ServerMap>;
+  /**
+   * `.mcp.json` のサーバーの有効・無効の下書き（F-41）。保存すると `~/.claude.json` の
+   * disabledMcpjsonServers に書く。読み込んだときと同じになったものは持たない。
+   */
+  mcpjsonDrafts: McpjsonDrafts;
   /**
    * 入力チェック（F-24）に通らず、working に入れていないフォーム。キーは working での場所と名前。
    * 通った時点で working に入り、ここからは消える。空の場所は持たない。
@@ -88,9 +107,9 @@ export type State = {
   loadClaudeJson: () => Promise<void>;
   /**
    * 保存したあとや外部の変更を取り込んだあとに、ファイルの比べ元を text にする（`.mcp.json` が無ければ null）。
-   * そのファイルにある場所の下書きと入力エラーは捨て、working を渡せば、その場所の下書きにする。
+   * そのファイルにある場所の下書きと入力エラーは捨て、drafts を渡せば、それをそのファイルの下書きにする。
    */
-  rebaseFile: (file: SaveFile, text: string | null, working?: ReadonlyMap<LocationKey, ServerMap>) => void;
+  rebaseFile: (file: SaveFile, text: string | null, drafts?: Drafts) => void;
   /** サイドバーで選ぶ。検索語を消し、そのスコープの先頭のサーバーを選ぶ。 */
   selectScope: (selection: Selection) => void;
   selectServer: (ref: ServerRef) => void;
@@ -104,6 +123,12 @@ export type State = {
   addServers: (location: LocationKey, servers: ReadonlyArray<readonly [ServerName, OkServer]>) => void;
   /** 下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
   deleteServer: (ref: ServerRef) => void;
+  /**
+   * 有効・無効を切り替える。user / local は退避先とのあいだで移し（F-40）、`.mcp.json` は無効にするかどうかの
+   * 下書きにする（F-41）。移す先では name の名前で入れ、同じ名前があれば上書きする（F-42）。
+   * 有効に戻すと、無効にしたときの位置に入る。
+   */
+  setEnabled: (ref: ServerRef, enabled: boolean, name?: ServerName) => void;
 };
 
 const EMPTY: ServerMap = new Map();
@@ -112,8 +137,10 @@ export const useStore = create<State>()((set) => ({
   load: { status: "loading" },
   registered: [],
   mcpFiles: new Map(),
+  stash: { status: "loading" },
   dirs: new Map(),
   working: new Map(),
+  mcpjsonDrafts: new Map(),
   invalidForms: new Map(),
   selection: { kind: "global" },
   selectedServer: null,
@@ -134,32 +161,45 @@ export const useStore = create<State>()((set) => ({
       load = { status: "error", message: String(error) };
     }
     set((state) => {
-      const next = { ...state, load, working: new Map(), invalidForms: new Map() };
-      const { working, invalidForms } = next;
-      return { load, working, invalidForms, selectedServer: pickSelection(visibleServers(next), state.selectedServer) };
+      const next = { ...state, load, working: new Map(), mcpjsonDrafts: new Map(), invalidForms: new Map() };
+      const { working, mcpjsonDrafts, invalidForms } = next;
+      return {
+        load,
+        working,
+        mcpjsonDrafts,
+        invalidForms,
+        selectedServer: pickSelection(visibleServers(next), state.selectedServer),
+      };
     });
   },
 
-  rebaseFile: (file, text, working = new Map()) =>
+  rebaseFile: (file, text, drafts = {}) =>
     set((state) => {
-      let base: Pick<State, "load" | "mcpFiles">;
+      let base: Pick<State, "load" | "mcpFiles" | "stash" | "mcpjsonDrafts">;
       if (file.kind === "mcp-json") {
-        base = { load: state.load, mcpFiles: new Map(state.mcpFiles).set(file.project, toMcpJsonFile(text)) };
+        base = { ...state, mcpFiles: new Map(state.mcpFiles).set(file.project, toMcpJsonFile(text)) };
+      } else if (file.kind === "stash") {
+        if (state.stash.status !== "loaded") return {};
+        base = { ...state, stash: toStashFile(state.stash.path, text) };
       } else {
         if (state.load.status !== "ready" || text === null) return {};
         const parsed = parseClaudeJson(text);
         if (!parsed.ok) return { load: { status: "error", message: parseErrorMessage(parsed.error) } };
-        base = { load: { ...state.load, text, model: parsed.value }, mcpFiles: state.mcpFiles };
+        // disabledMcpjsonServers は ~/.claude.json に書くので、その下書きもこのファイルのもの
+        base = { ...state, load: { ...state.load, text, model: parsed.value }, mcpjsonDrafts: drafts.mcpjson ?? new Map() };
       }
-      const elsewhere = (key: LocationKey) => !sameFile(fileOf(locationOf(key)), file);
+      const elsewhere = (key: LocationKey) => !sameFile(fileOfKey(key), file);
       const next = {
         ...state,
         ...base,
-        working: new Map([...state.working].filter(([key]) => elsewhere(key)).concat([...working])),
+        working: new Map([...state.working].filter(([key]) => elsewhere(key)).concat([...(drafts.working ?? [])])),
         invalidForms: new Map([...state.invalidForms].filter(([key]) => elsewhere(key))),
       };
       return {
-        ...base,
+        load: next.load,
+        mcpFiles: next.mcpFiles,
+        stash: next.stash,
+        mcpjsonDrafts: next.mcpjsonDrafts,
         working: next.working,
         invalidForms: next.invalidForms,
         selectedServer: pickSelection(visibleServers(next), state.selectedServer),
@@ -197,6 +237,8 @@ export const useStore = create<State>()((set) => ({
       if (revealed.delete(refKey(ref))) revealed.add(refKey(renamed));
       return {
         working: new Map(state.working).set(ref.location, next),
+        // 無効にした `.mcp.json` のサーバーは、名前を変えても無効のまま
+        mcpjsonDrafts: name === ref.name ? state.mcpjsonDrafts : followMcpjsonFlag(state, ref, renamed),
         invalidForms: withForm(state.invalidForms, ref, undefined),
         selectedServer: sameRef(state.selectedServer, ref) ? renamed : state.selectedServer,
         revealed,
@@ -205,9 +247,10 @@ export const useStore = create<State>()((set) => ({
 
   revert: () =>
     set((state) => {
-      const next = { ...state, working: new Map(), invalidForms: new Map() };
+      const next = { ...state, working: new Map(), mcpjsonDrafts: new Map(), invalidForms: new Map() };
       return {
         working: next.working,
+        mcpjsonDrafts: next.mcpjsonDrafts,
         invalidForms: next.invalidForms,
         selectedServer: pickSelection(visibleServers(next), state.selectedServer),
         saveState: { status: "idle" },
@@ -235,26 +278,90 @@ export const useStore = create<State>()((set) => ({
     set((state) => {
       const visible = visibleServers(state).map((entry) => entry.ref);
       const index = visible.findIndex((other) => sameRef(other, ref));
-      const next = new Map(serversAt(state, ref.location));
-      next.delete(ref.name);
       return {
-        working: new Map(state.working).set(ref.location, next),
+        working: new Map(state.working).set(ref.location, withoutServer(serversAt(state, ref.location), ref.name)),
+        mcpjsonDrafts: withMcpjsonFlag(state, ref, undefined),
         invalidForms: withForm(state.invalidForms, ref, undefined),
         selectedServer: sameRef(state.selectedServer, ref)
           ? (visible[index + 1] ?? visible[index - 1] ?? null)
           : state.selectedServer,
       };
     }),
+
+  setEnabled: (ref, enabled, name = ref.name) =>
+    set((state) => {
+      if (locationOf(ref.location).scope === "project") {
+        return { mcpjsonDrafts: withMcpjsonFlag(state, ref, !enabled) };
+      }
+      if (isStashKey(ref.location) !== enabled) return {};
+      const to = enabled ? liveKey(ref.location) : stashKeyOf(ref.location)!;
+      return moved(state, ref, { location: to, name }, { keep: false, after: enabled ? enablePosition(state, ref) : undefined });
+    }),
 }));
 
-type Files = Pick<State, "load" | "mcpFiles" | "working">;
+/**
+ * from のサーバーを to に入れた状態。同じ名前があればその位置で置き換え、無ければ after の後ろに入れる。
+ * keep でなければ from から消し、入力エラーのフォームと伏せ字の切り替えも to に移す。
+ * 移したサーバーが今のスコープに出ていれば、それを選ぶ。
+ */
+function moved(
+  state: State,
+  from: ServerRef,
+  to: ServerRef,
+  { keep, after }: { keep: boolean; after?: ServerName | null },
+): Pick<State, "working" | "mcpjsonDrafts" | "invalidForms" | "revealed" | "selectedServer"> {
+  const server = serversAt(state, from.location).get(from.name);
+  if (server === undefined) return state;
+  const working = new Map(state.working);
+  let { invalidForms, mcpjsonDrafts, revealed } = state;
+  if (!keep) {
+    working.set(from.location, withoutServer(serversAt(state, from.location), from.name));
+    mcpjsonDrafts = withMcpjsonFlag(state, from, undefined);
+    const form = invalidForms.get(from.location)?.get(from.name);
+    invalidForms = withForm(withForm(invalidForms, from, undefined), to, form);
+    const next = new Set(revealed);
+    if (next.delete(refKey(from))) next.add(refKey(to));
+    revealed = next;
+  } else {
+    invalidForms = withForm(invalidForms, to, undefined);
+  }
+  working.set(to.location, putServer(serversAt({ ...state, working }, to.location), to.name, server, after));
+  const next = { ...state, working, invalidForms };
+  const visible = visibleServers(next);
+  const follow = (keep || sameRef(state.selectedServer, from)) && visible.some(({ ref }) => sameRef(ref, to));
+  return {
+    working,
+    mcpjsonDrafts,
+    invalidForms,
+    revealed,
+    selectedServer: follow ? to : pickSelection(visible, state.selectedServer),
+  };
+}
+
+/** user / local の場所のキーなら、その退避先のキー。`.mcp.json` は退避しないので null。 */
+function stashKeyOf(key: LocationKey): LocationKey | null {
+  const location = locationOf(key);
+  return location.scope === "project" ? null : stashKey(location);
+}
+
+/**
+ * 退避したサーバーを有効に戻すときの位置（すぐ前のサーバーの名前、先頭なら null）。退避したときに記録した位置、
+ * なければ（この下書きで無効にした）元の場所での位置。どちらも無ければ undefined（末尾）。
+ */
+export function enablePosition(state: Files, ref: ServerRef): ServerName | null | undefined {
+  const recorded = state.stash.status === "loaded" ? state.stash.stash.after.get(refKey(ref)) : undefined;
+  return recorded !== undefined ? recorded : predecessor(baseServersAt(state, liveKey(ref.location)), ref.name);
+}
+
+type Files = Pick<State, "load" | "mcpFiles" | "stash" | "working">;
 
 /** 場所の今のサーバー。下書きがあればそれ、なければ読み込んだもの。読み込みが済むまでは空。 */
 export function serversAt(state: Files, location: LocationKey): ServerMap {
   return state.working.get(location) ?? baseServersAt(state, location);
 }
 
-function baseServersAt({ load, mcpFiles }: Omit<Files, "working">, key: LocationKey): ServerMap {
+function baseServersAt({ load, mcpFiles, stash }: Omit<Files, "working">, key: LocationKey): ServerMap {
+  if (isStashKey(key)) return stash.status === "loaded" ? (stash.stash.servers.get(key) ?? EMPTY) : EMPTY;
   if (load.status !== "ready") return EMPTY;
   const location = locationOf(key);
   if (location.scope !== "project") return claudeJsonServers(load.model, location);
@@ -265,19 +372,26 @@ function baseServersAt({ load, mcpFiles }: Omit<Files, "working">, key: Location
 /** 一覧の 1 行。 */
 export type ListedServer = { ref: ServerRef; server: ParsedServer };
 
-/** 選んだスコープにある場所。プロジェクトは local と `.mcp.json` を 1 つの一覧に並べる（§4.2）。 */
+/**
+ * 選んだスコープにある場所。プロジェクトは local と `.mcp.json` を 1 つの一覧に並べる（§4.2）。
+ * 無効にして退避した user / local のサーバーも、元の場所のすぐ後ろに並べる（F-43）。
+ */
 export function scopeLocations(selection: Selection): LocationKey[] {
-  if (selection.kind === "global") return [USER];
+  if (selection.kind === "global") return [USER, stashKey({ scope: "user" })];
   const { project } = selection;
-  return [locationKey({ scope: "local", project }), locationKey({ scope: "project", project })];
+  return [
+    locationKey({ scope: "local", project }),
+    stashKey({ scope: "local", project }),
+    locationKey({ scope: "project", project }),
+  ];
 }
 
 /** 選んだスコープのサーバー。入力が同じなら同じ配列を返す。 */
 export const scopeServers = memoSelector(
-  (state: State) => [state.selection, state.load, state.mcpFiles, state.working] as const,
-  ([selection, load, mcpFiles, working]): ListedServer[] =>
+  (state: State) => [state.selection, state.load, state.mcpFiles, state.stash, state.working] as const,
+  ([selection, load, mcpFiles, stash, working]): ListedServer[] =>
     scopeLocations(selection).flatMap((location) =>
-      [...serversAt({ load, mcpFiles, working }, location)].map(([name, server]) => ({
+      [...serversAt({ load, mcpFiles, stash, working }, location)].map(([name, server]) => ({
         ref: { location, name },
         server,
       })),
@@ -289,35 +403,89 @@ function visibleServers(state: State): ListedServer[] {
   return scopeServers(state).filter(({ ref, server }) => matchesQuery(ref.name, server, state.query));
 }
 
-/** サイドバーのプロジェクト。入力が同じなら同じ配列を返す。 */
+/** サイドバーのプロジェクト。local のサーバーを退避しているプロジェクトも出す。入力が同じなら同じ配列を返す。 */
 export const projectList = memoSelector(
-  (state: State) => [state.load, state.registered] as const,
-  ([load, registered]): SidebarProject[] => (load.status === "ready" ? sidebarProjects(load.model, registered) : []),
+  (state: State) => [state.load, state.registered, state.stash] as const,
+  ([load, registered, stash]): SidebarProject[] => {
+    if (load.status !== "ready") return [];
+    const stashed =
+      stash.status === "loaded"
+        ? [...stash.stash.servers.keys()].map(locationOf).flatMap((at) => (at.scope === "local" ? [at.project] : []))
+        : [];
+    return sidebarProjects(load.model, registered, stashed);
+  },
 );
 
-/** プロジェクトのサーバーの数。local と `.mcp.json` の合計（§4.1）。 */
+/** プロジェクトのサーバーの数。local（無効にしたものを含む）と `.mcp.json` の合計（§4.1）。 */
 export function projectServerCount(state: State, project: ProjectPath): number {
   return scopeLocations({ kind: "project", project }).reduce((sum, key) => sum + serversAt(state, key).size, 0);
 }
 
-/** 無効のサーバーか。いまは `.mcp.json` のサーバーを disabledMcpjsonServers で無効にしたものだけ（F-41）。 */
-export function isDisabled({ load }: State, ref: ServerRef): boolean {
+/**
+ * `.mcp.json` のうち無効にしているサーバーの名前（F-41）。読み込んだ disabledMcpjsonServers に下書きを当てたもの。
+ */
+function mcpjsonDisabled(
+  { load, mcpjsonDrafts }: Pick<State, "load" | "mcpjsonDrafts">,
+  project: ProjectPath,
+): ReadonlySet<ServerName> {
+  const names = new Set(load.status === "ready" ? disabledMcpjsonServers(load.model, project) : []);
+  for (const [name, disabled] of mcpjsonDrafts.get(locationKey({ scope: "project", project })) ?? []) {
+    if (disabled) names.add(name);
+    else names.delete(name);
+  }
+  return names;
+}
+
+/** 無効のサーバーか。退避先にある user / local のサーバー（F-40）と、無効にした `.mcp.json` のサーバー（F-41）。 */
+export function isDisabled(state: Pick<State, "load" | "mcpjsonDrafts">, ref: ServerRef): boolean {
+  if (isStashKey(ref.location)) return true;
   const location = locationOf(ref.location);
-  if (load.status !== "ready" || location.scope !== "project") return false;
-  return disabledMcpjsonServers(load.model, location.project).has(ref.name);
+  return location.scope === "project" && mcpjsonDisabled(state, location.project).has(ref.name);
+}
+
+/**
+ * `.mcp.json` の ref を無効にする（true）か有効に戻す（false）かの下書きを置いた mcpjsonDrafts。undefined なら下書きを消す。
+ * 読み込んだときと同じになる下書きは持たない。`.mcp.json` でなければ何もしない。
+ */
+function withMcpjsonFlag(
+  state: Pick<State, "load" | "mcpjsonDrafts">,
+  { location, name }: ServerRef,
+  disabled: boolean | undefined,
+): McpjsonDrafts {
+  const at = locationOf(location);
+  if (at.scope !== "project") return state.mcpjsonDrafts;
+  const loaded = state.load.status === "ready" && disabledMcpjsonServers(state.load.model, at.project).has(name);
+  const inner = new Map(state.mcpjsonDrafts.get(location));
+  if (disabled === undefined || disabled === loaded) inner.delete(name);
+  else inner.set(name, disabled);
+  const next = new Map(state.mcpjsonDrafts);
+  if (inner.size === 0) next.delete(location);
+  else next.set(location, inner);
+  return next;
+}
+
+/** 名前を変えた `.mcp.json` のサーバーの有効・無効を、新しい名前に移した mcpjsonDrafts。 */
+function followMcpjsonFlag(state: State, from: ServerRef, to: ServerRef): McpjsonDrafts {
+  if (!isDisabled(state, from)) return state.mcpjsonDrafts;
+  const cleared = { ...state, mcpjsonDrafts: withMcpjsonFlag(state, from, false) };
+  return withMcpjsonFlag(cleared, to, true);
 }
 
 /**
  * 上書きの判定に使う、場所ごとの効いているサーバー。対象は ~/.claude.json のすべてのプロジェクトの local と、
- * 読み込んだ `.mcp.json`、下書きにだけあるプロジェクト。下書きの名前で判定する。
+ * 読み込んだ `.mcp.json`、下書きにだけあるプロジェクト。下書きの名前と有効・無効で判定する。
  */
 export const activeServerList = memoSelector(
-  (state: State) => [state.load, state.mcpFiles, state.working] as const,
-  ([load, mcpFiles, working]): ActiveServers[] => {
+  (state: State) => [state.load, state.mcpFiles, state.stash, state.working, state.mcpjsonDrafts] as const,
+  ([load, mcpFiles, stash, working, mcpjsonDrafts]): ActiveServers[] => {
     if (load.status !== "ready") return [];
     const drafted = [...working.keys()].map(locationOf).flatMap((at) => (at.scope === "user" ? [] : [at.project]));
     const projects = [...load.model.projects.keys(), ...mcpFiles.keys(), ...drafted];
-    return activeServers(load.model, projects, (at) => serversAt({ load, mcpFiles, working }, locationKey(at)));
+    return activeServers(
+      (project) => mcpjsonDisabled({ load, mcpjsonDrafts }, project),
+      projects,
+      (at) => serversAt({ load, mcpFiles, stash, working }, locationKey(at)),
+    );
   },
 );
 
@@ -329,14 +497,42 @@ export function overridersOf(state: State, ref: ServerRef): ServerLocation[] {
 
 type Ready = Extract<LoadState, { status: "ready" }>;
 
-/** 保存先のファイルのパス。 */
-export function filePath(load: Ready, file: SaveFile): string {
+/** 保存先の設定ファイルのパス。 */
+export function filePath(load: Ready, file: ConfigFile): string {
   return file.kind === "claude-json" ? load.path : mcpJsonPath(file.project);
 }
 
+/** 退避先の名前。ファイルはアプリのデータフォルダーにある。 */
+export const STASH_FILE_LABEL = "disabled.json";
+
 /** 保存先のファイルを、ホームを `~` にして見せる。 */
 export function fileLabel(load: Ready, file: SaveFile): string {
-  return abbreviateHome(filePath(load, file), load.home);
+  return file.kind === "stash" ? STASH_FILE_LABEL : abbreviateHome(filePath(load, file), load.home);
+}
+
+/** 場所を見せる名前。「グローバル」「~/dev/app の local」「~/dev/app の .mcp.json」「disabled.json」。 */
+export function locationLabel(load: Ready, key: LocationKey): string {
+  if (isStashKey(key)) return `退避先（${STASH_FILE_LABEL}）`;
+  const location = locationOf(key);
+  if (location.scope === "user") return "グローバル";
+  return `${abbreviateHome(location.project, load.home)} の ${location.scope === "local" ? "local" : ".mcp.json"}`;
+}
+
+/**
+ * 有効・無効を切り替えると ref のサーバーが移る先。user / local は退避先とのあいだで移る。
+ * `.mcp.json` のサーバーは移らない（null）。
+ */
+export function toggleDestination(ref: ServerRef, enabled: boolean): LocationKey | null {
+  return enabled ? liveKey(ref.location) : stashKeyOf(ref.location);
+}
+
+/** 有効・無効を切り替えられない理由。切り替えられれば null。 */
+export function toggleBlocked(state: Pick<State, "stash">, ref: ServerRef, server: ParsedServer): string | null {
+  if (server.status === "invalid") return "設定を読み取れないサーバーは切り替えられません";
+  if (locationOf(ref.location).scope === "project") return null;
+  if (state.stash.status === "loading") return `${STASH_FILE_LABEL} を読み込み中です`;
+  if (state.stash.status === "unreadable") return `${STASH_FILE_LABEL} を読み込めませんでした（${state.stash.message}）`;
+  return null;
 }
 
 export function otherNames(servers: ServerMap, name: ServerName | null): Set<string> {
@@ -346,9 +542,13 @@ export function otherNames(servers: ServerMap, name: ServerName | null): Set<str
 }
 
 export type DraftStatus = {
-  /** 保存で当てる編集。編集のある場所だけ。 */
+  /** 保存で設定ファイルに当てる編集。編集のある場所だけ。 */
   changes: readonly LocationEdits[];
-  /** 書き込む値が変わるサーバー（未保存の印を付ける）。場所ごと。 */
+  /** 保存で `~/.claude.json` の disabledMcpjsonServers に当てる切り替え。 */
+  toggles: readonly McpjsonToggle[];
+  /** 退避先（disabled.json）を書き直すか。 */
+  stashChanged: boolean;
+  /** 書き込む値が変わるサーバーと、有効・無効を切り替えたサーバー（未保存の印を付ける）。場所ごと。 */
   changed: ReadonlyMap<LocationKey, ReadonlySet<ServerName>>;
   /** 保存していない変更（入力チェックに通っていない入力を含む）がある場所。 */
   unsavedLocations: ReadonlySet<LocationKey>;
@@ -359,17 +559,41 @@ export type DraftStatus = {
 
 /** 下書きの状態。入力が同じなら同じオブジェクトを返すので、そのまま useStore のセレクターに使える。 */
 export const draftStatus = memoSelector(
-  (state: State) => [state.load, state.mcpFiles, state.working, state.invalidForms] as const,
-  ([load, mcpFiles, working, invalidForms]): DraftStatus => {
-    const changes = [...working]
+  (state: State) =>
+    [state.load, state.mcpFiles, state.stash, state.working, state.mcpjsonDrafts, state.invalidForms] as const,
+  ([load, mcpFiles, stash, working, mcpjsonDrafts, invalidForms]): DraftStatus => {
+    const edited = [...working]
       .map(([key, servers]) => ({
-        location: locationOf(key),
-        edits: diffServers(locationOf(key), baseServersAt({ load, mcpFiles }, key), servers),
+        key,
+        edits: diffServers(locationOf(key), baseServersAt({ load, mcpFiles, stash }, key), servers),
       }))
       .filter(({ edits }) => edits.length > 0);
-    const changed = new Map(changes.map(({ location, edits }) => [locationKey(location), changedServers(edits)]));
+    const changes = edited
+      .filter(({ key }) => !isStashKey(key))
+      .map(({ key, edits }) => ({ location: locationOf(key), edits }));
+    const toggles = [...mcpjsonDrafts].flatMap(([key, flags]) => {
+      const location = locationOf(key);
+      if (location.scope !== "project" || load.status !== "ready") return [];
+      const loaded = disabledMcpjsonServers(load.model, location.project);
+      return [...flags]
+        .filter(([name, disabled]) => loaded.has(name) !== disabled)
+        .map(([name, disabled]) => ({ project: location.project, name, disabled }));
+    });
+    const changed = new Map<LocationKey, Set<ServerName>>(edited.map(({ key, edits }) => [key, changedServers(edits)]));
+    for (const { project, name } of toggles) {
+      const key = locationKey({ scope: "project", project });
+      changed.set(key, new Set(changed.get(key)).add(name));
+    }
     const unsavedLocations = new Set([...changed.keys(), ...invalidForms.keys()]);
-    return { changes, changed, unsavedLocations, unsaved: unsavedLocations.size > 0, blocked: invalidForms.size > 0 };
+    return {
+      changes,
+      toggles,
+      stashChanged: edited.some(({ key }) => isStashKey(key)),
+      changed,
+      unsavedLocations,
+      unsaved: unsavedLocations.size > 0,
+      blocked: invalidForms.size > 0,
+    };
   },
 );
 

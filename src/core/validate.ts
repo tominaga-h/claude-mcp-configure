@@ -19,9 +19,16 @@ export function validateServer(
   otherNames: ReadonlySet<string>,
 ): FieldErrors {
   const errors: FieldErrors = {};
-  if (isBlank(name)) errors.name = "名前を入力してください";
-  else if (otherNames.has(name)) errors.name = "同じ名前のサーバーがあります";
+  const nameError = validateName(name, otherNames);
+  if (nameError) errors.name = nameError;
   return { ...errors, ...validateConfig(config) };
+}
+
+/** 名前の入力チェック。otherNames は、同じ場所にあるほかのサーバーの名前。問題が無ければ undefined。 */
+export function validateName(name: string, otherNames: ReadonlySet<string>): string | undefined {
+  if (isBlank(name)) return "名前を入力してください";
+  if (otherNames.has(name)) return "同じ名前のサーバーがあります";
+  return undefined;
 }
 
 /** 名前を除いた、設定本体の入力チェック。 */

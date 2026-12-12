@@ -1,8 +1,11 @@
 import { applyEdits, findNodeAtLocation, parseTree, type Edit, type Node } from "jsonc-parser";
 import type { JsonPath } from "./location";
 
-/** value が undefined なら、そのキーを消す。 */
-export type JsonEdit = { path: JsonPath; value: unknown | undefined };
+/**
+ * value が undefined なら、そのキーを消す。無いキーを足すときは、after のキーのすぐ後ろに入れる
+ * （null なら先頭）。after を書かないか、after のキーが無ければ末尾に入れる。
+ */
+export type JsonEdit = { path: JsonPath; value: unknown | undefined; after?: string | null };
 
 const INDENT = "  ";
 
@@ -17,15 +20,15 @@ export function applyJsonEdits(text: string, edits: readonly JsonEdit[]): string
   return edits.reduce(applyJsonEdit, text);
 }
 
-function applyJsonEdit(text: string, { path, value }: JsonEdit): string {
+function applyJsonEdit(text: string, { path, value, after }: JsonEdit): string {
   const root = parseTree(text);
   if (root?.type !== "object") throw new Error("the top level must be a JSON object");
-  const edit = value === undefined ? removal(root, path) : setting(text, root, path, value);
+  const edit = value === undefined ? removal(root, path) : setting(text, root, path, value, after);
   return edit ? applyEdits(text, [edit]) : text;
 }
 
-/** 親のオブジェクトが無ければ、あるところまで遡り、`{"キー": …}` で包んで足す（F-64）。 */
-function setting(text: string, root: Node, path: JsonPath, value: unknown): Edit {
+/** 親のオブジェクトが無ければ、あるところまで遡り、`{"キー": …}` で包んで末尾に足す（F-64）。 */
+function setting(text: string, root: Node, path: JsonPath, value: unknown, after?: string | null): Edit {
   const parentPath = path.slice(0, -1);
   const key = path[path.length - 1];
   const parent = findNodeAtLocation(root, [...parentPath]);
@@ -38,19 +41,29 @@ function setting(text: string, root: Node, path: JsonPath, value: unknown): Edit
     const content = stringify(value, lineIndent(text, existing.offset));
     return { offset: existing.offset, length: existing.length, content };
   }
-  return insertion(text, parent, key, value);
+  return insertion(text, parent, key, value, after);
 }
 
-/** 最後の兄弟のあとに足す。兄弟が無ければ `{}` を開いて足す。 */
-function insertion(text: string, object: Node, key: string, value: unknown): Edit {
-  const last = object.children?.at(-1);
+/**
+ * after の兄弟のあと（無ければ最後の兄弟のあと）に足す。after が null なら最初の兄弟の前に足す。
+ * 兄弟が無ければ `{}` を開いて足す。removal の逆で、消したエントリを同じ位置に戻すと元のバイトに戻る。
+ */
+function insertion(text: string, object: Node, key: string, value: unknown, after?: string | null): Edit {
+  const siblings = object.children ?? [];
   const outer = lineIndent(text, object.offset);
-  const indent = last ? lineIndent(text, last.offset) : outer + INDENT;
-  const property = `${JSON.stringify(key)}: ${stringify(value, indent)}`;
-  if (last) {
-    return { offset: last.offset + last.length, length: 0, content: `,\n${indent}${property}` };
+  if (siblings.length === 0) {
+    const property = `${JSON.stringify(key)}: ${stringify(value, outer + INDENT)}`;
+    return { offset: object.offset, length: object.length, content: `{\n${outer + INDENT}${property}\n${outer}}` };
   }
-  return { offset: object.offset, length: object.length, content: `{\n${indent}${property}\n${outer}}` };
+  if (after === null) {
+    const first = siblings[0];
+    const indent = lineIndent(text, first.offset);
+    return { offset: first.offset, length: 0, content: `${JSON.stringify(key)}: ${stringify(value, indent)},\n${indent}` };
+  }
+  const previous = siblings.find((property) => after !== undefined && property.children?.[0].value === after) ?? siblings.at(-1)!;
+  const indent = lineIndent(text, previous.offset);
+  const property = `${JSON.stringify(key)}: ${stringify(value, indent)}`;
+  return { offset: previous.offset + previous.length, length: 0, content: `,\n${indent}${property}` };
 }
 
 /** エントリと、その前後の区切りだけを取り除く。最後の 1 件なら `{}` にする。無ければ何もしない。 */

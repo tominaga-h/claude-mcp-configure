@@ -5,7 +5,7 @@ import { diffServers } from "./diff";
 import { locationKey, USER, type LocationKey } from "./location";
 import type { OkServer, ParsedServer, ProjectPath, ServerLocation, ServerMap, ServerName } from "./model";
 import { parseClaudeJson, parseMcpJson } from "./parse";
-import { groupByFile, planSave, takeExternalChanges, type FileEdits } from "./save";
+import { groupByFile, planSave, takeExternalChanges, type FileEdits, type McpjsonToggle } from "./save";
 
 function userServers(text: string): ServerMap {
   const result = parseClaudeJson(text);
@@ -120,14 +120,17 @@ describe("planSave", () => {
     expect(plan).toEqual({ status: "write", text: replaced(claudeJson, github, "") });
   });
 
-  it("名前を変えると、古いエントリが消えて新しい名前が最後に入る", () => {
-    const working = new Map([...base].map(([key, server]) => [key === "events" ? name("stream") : key, server]));
+  it("名前を変えると、古いエントリが消え、新しい名前が同じ位置に入る", () => {
+    const working = new Map([...base].map(([key, server]) => [key === "filesystem" ? name("fs") : key, server]));
 
     const plan = planUser(claudeJson, claudeJson, working);
 
     if (plan.status !== "write") throw new Error("expected a write");
-    expect(Object.keys(userServersJson(plan.text))).toEqual(["github", "filesystem", "docs-search", "stream"]);
-    expect(userServersJson(plan.text).stream).toEqual({ type: "sse", url: "https://events.example.com/sse" });
+    expect(Object.keys(userServersJson(plan.text))).toEqual(["github", "fs", "docs-search", "events"]);
+    expect(userServersJson(plan.text).fs).toEqual({
+      command: "npx",
+      args: ["-y", "@example/fs-mcp", "/Users/alice/notes"],
+    });
   });
 
   it("下書きが読み込んだときのままなら、最新のテキストをそのまま返す", () => {
@@ -289,3 +292,75 @@ function parseMcpJsonOrThrow(text: string): ServerMap {
   if (!result.ok) throw new Error(`parse failed: ${JSON.stringify(result.error)}`);
   return result.value.servers;
 }
+
+describe(".mcp.json のサーバーの有効・無効（disabledMcpjsonServers）", () => {
+  const disabledPath = `"disabledMcpjsonServers": ["browser"]`;
+  const toggle = (project: string, key: string, disabled: boolean): McpjsonToggle => ({
+    project: project as ProjectPath,
+    name: name(key),
+    disabled,
+  });
+  const plan = (latest: string, ...toggles: McpjsonToggle[]) => {
+    const files = groupByFile([], toggles);
+    expect(files.map(({ file }) => file)).toEqual([{ kind: "claude-json" }]);
+    return planSave(files[0], claudeJson, latest);
+  };
+
+  it("切り替えだけなら ~/.claude.json にだけ書き、.mcp.json は保存の対象にならない", () => {
+    expect(groupByFile([], [toggle(MY_APP, "tickets", true)]).map(({ file }) => file)).toEqual([
+      { kind: "claude-json" },
+    ]);
+  });
+
+  it("無効にすると、そのプロジェクトのリストの末尾に名前が入り、ほかのバイトは変わらない", () => {
+    expect(plan(claudeJson, toggle(MY_APP, "tickets", true))).toEqual({
+      status: "write",
+      text: replaced(claudeJson, disabledPath, `"disabledMcpjsonServers": [\n        "browser",\n        "tickets"\n      ]`),
+    });
+  });
+
+  it("有効に戻すと、リストから名前が消える", () => {
+    expect(plan(claudeJson, toggle(MY_APP, "browser", false))).toEqual({
+      status: "write",
+      text: replaced(claudeJson, disabledPath, `"disabledMcpjsonServers": []`),
+    });
+  });
+
+  it("すでに無効の名前を無効にしても、無効でない名前を有効にしても、何も書き換えない", () => {
+    expect(plan(claudeJson, toggle(MY_APP, "browser", true), toggle(MY_APP, "tickets", false))).toEqual({
+      status: "write",
+      text: claudeJson,
+    });
+  });
+
+  it("読み込んだあとに外部でリストが変わっていても競合にせず、外部で足された名前を残す", () => {
+    const latest = replaced(claudeJson, disabledPath, `"disabledMcpjsonServers": ["browser", "external"]`);
+
+    expect(plan(latest, toggle(MY_APP, "tickets", true), toggle(MY_APP, "browser", false))).toEqual({
+      status: "write",
+      text: replaced(latest, `["browser", "external"]`, `[\n        "external",\n        "tickets"\n      ]`),
+    });
+  });
+
+  it("projects に無いパスには、disabledMcpjsonServers だけを持つエントリを作る", () => {
+    const result = plan(claudeJson, toggle("/Users/alice/dev/new", "x", true));
+
+    if (result.status !== "write") throw new Error("expected a write");
+    expect(JSON.parse(result.text).projects["/Users/alice/dev/new"]).toEqual({ disabledMcpjsonServers: ["x"] });
+  });
+
+  it("同じディレクトリが NFD と NFC の 2 つのキーで入っていれば、有効に戻すとどちらのリストからも消す", () => {
+    const NFC = "/Users/alice/dev/プロジェクト".normalize("NFC");
+    const NFD = NFC.normalize("NFD");
+    const text = JSON.stringify({ projects: { [NFD]: { disabledMcpjsonServers: ["a"] }, [NFC]: { disabledMcpjsonServers: ["a", "b"] } } });
+    const [file] = groupByFile([], [toggle(NFC, "a", false)]);
+
+    const result = planSave(file, text, text);
+
+    if (result.status !== "write") throw new Error("expected a write");
+    expect(JSON.parse(result.text).projects).toEqual({
+      [NFD]: { disabledMcpjsonServers: [] },
+      [NFC]: { disabledMcpjsonServers: ["b"] },
+    });
+  });
+});

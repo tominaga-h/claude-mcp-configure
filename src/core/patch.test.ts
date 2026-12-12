@@ -187,6 +187,52 @@ describe("applyJsonEdits: user のサーバー", () => {
     expect(remove(claudeJson, user("missing"))).toBe(claudeJson);
     expect(remove(claudeJson, local("/Users/nobody", "missing"))).toBe(claudeJson);
   });
+
+  it("after を書くと、そのサーバーのすぐ後ろに足す", () => {
+    const after = applyJsonEdits(claudeJson, [{ path: user("new"), value: stdio, after: "github" }]);
+
+    expectOnlyEntryWritten(claudeJson, after, user("new"));
+    expect(keysAt(after, ["mcpServers"])).toEqual(["github", "new", "filesystem", "docs-search", "events"]);
+  });
+
+  it("after が null なら先頭に足す", () => {
+    const after = applyJsonEdits(claudeJson, [{ path: user("new"), value: stdio, after: null }]);
+
+    expectOnlyEntryWritten(claudeJson, after, user("new"));
+    expect(keysAt(after, ["mcpServers"])).toEqual(["new", "github", "filesystem", "docs-search", "events"]);
+  });
+
+  it("after のサーバーが無ければ末尾に足す", () => {
+    const after = applyJsonEdits(claudeJson, [{ path: user("new"), value: stdio, after: "missing" }]);
+
+    expect(keysAt(after, ["mcpServers"]).at(-1)).toBe("new");
+  });
+
+  describe("消したエントリを同じ位置に足すと、元のバイトに戻る", () => {
+    // Claude Code と同じ 2 スペースの整形
+    const formatted = `${JSON.stringify(
+      {
+        numStartups: 3,
+        mcpServers: { first: { command: "a" }, middle: { type: "http", url: "https://m.example.com" }, last: stdio },
+        projects: { "/p": { allowedTools: [], mcpServers: { only: { command: "o", args: ["x"] } } } },
+      },
+      null,
+      2,
+    )}\n`;
+    const valueAt = (path: JsonPath) => path.reduce<JsonObject>((object, key) => object[key] as JsonObject, JSON.parse(formatted));
+
+    it.each([
+      ["先頭", user("first"), null],
+      ["途中", user("middle"), "first"],
+      ["末尾", user("last"), "middle"],
+      ["ただ 1 件の local", local("/p", "only"), undefined],
+    ] as const)("%s", (_, path, previous) => {
+      const value = valueAt(path);
+      const removed = remove(formatted, path);
+
+      expect(applyJsonEdits(removed, [{ path, value, after: previous }])).toBe(formatted);
+    });
+  });
 });
 
 describe("applyJsonEdits: local のサーバー", () => {
