@@ -1,27 +1,144 @@
-import { Globe } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { Folder, Globe, Plus, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { draftStatus, useStore } from "@/state/store";
+import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { abbreviateHome, type SidebarProject } from "@/core/projects";
+import { cn } from "@/lib/utils";
+import { unregisterProject } from "@/state/projects";
+import { draftStatus, projectList, projectServerCount, useStore } from "@/state/store";
+import { RegisterProjectDialog } from "./RegisterProjectDialog";
 
 export function Sidebar() {
-  const globalCount = useStore((state) =>
-    state.load.status === "ready" ? state.working.size : null,
-  );
+  const ready = useStore((state) => state.load.status === "ready");
+  const global = useStore((state) => state.selection.kind === "global");
+  const selectScope = useStore((state) => state.selectScope);
+  const globalCount = useStore((state) => (state.load.status === "ready" ? state.working.size : null));
   const { unsaved } = useStore(draftStatus);
+  const projects = useStore(projectList);
+  const [registering, setRegistering] = useState(false);
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-6 border-r bg-muted/40 p-3">
-      <div
-        aria-current="page"
-        className="flex items-center gap-3 rounded-lg bg-accent px-3 py-2 font-medium text-accent-foreground"
+    <aside className="flex w-64 shrink-0 flex-col gap-4 border-r bg-muted/40 p-3">
+      <SidebarItem
+        icon={<Globe className="size-5 text-primary" aria-hidden />}
+        selected={global}
+        onSelect={() => selectScope({ kind: "global" })}
+        unsaved={unsaved}
+        count={globalCount}
       >
-        <Globe className="size-5 text-primary" aria-hidden />
         <span className="flex-1">グローバル</span>
-        {unsaved && (
-          <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="未保存の変更あり" />
-        )}
-        {globalCount !== null && <Badge aria-label={`${globalCount} 件`}>{globalCount}</Badge>}
+      </SidebarItem>
+      <div className="flex min-h-0 flex-1 flex-col gap-1">
+        <div className="flex items-center justify-between pl-3 text-xs text-muted-foreground">
+          <span>プロジェクト</span>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            disabled={!ready}
+            onClick={() => setRegistering(true)}
+            aria-label="プロジェクトを登録"
+            title="プロジェクトを登録"
+          >
+            <Plus aria-hidden />
+          </Button>
+        </div>
+        <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+          {projects.map((project) => (
+            <ProjectItem key={project.path} project={project} />
+          ))}
+        </ul>
       </div>
-      <div className="px-3 text-xs text-muted-foreground">プロジェクト</div>
+      <RegisterProjectDialog open={registering} onOpenChange={setRegistering} />
     </aside>
+  );
+}
+
+function ProjectItem({ project: { path, registered, hasVariant } }: { project: SidebarProject }) {
+  const home = useStore((state) => (state.load.status === "ready" ? state.load.home : ""));
+  const selected = useStore((state) => state.selection.kind === "project" && state.selection.project === path);
+  const selectScope = useStore((state) => state.selectScope);
+  const count = useStore((state) => projectServerCount(state, path));
+  const missing = useStore((state) => state.dirs.get(path) === false);
+
+  const unregister = () =>
+    unregisterProject(path).catch((error: unknown) => console.error("登録を解除できませんでした", error));
+
+  return (
+    <li>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <SidebarItem
+            icon={<Folder className="size-5 fill-current text-primary/80" aria-hidden />}
+            selected={selected}
+            onSelect={() => selectScope({ kind: "project", project: path })}
+            unsaved={false}
+            count={count}
+          >
+            <span className="min-w-0 flex-1 truncate" title={path}>
+              {abbreviateHome(path, home)}
+            </span>
+            {hasVariant && (
+              <Badge
+                variant="outline"
+                title="同じディレクトリが、別の Unicode 表記（NFD / NFC）でも ~/.claude.json か登録にあります。キーごとに別のプロジェクトとして扱います。"
+              >
+                別表記あり
+              </Badge>
+            )}
+            {missing && (
+              <span title="ディレクトリが見つかりません" className="flex">
+                <TriangleAlert className="size-4 text-amber-500" role="img" aria-label="ディレクトリが見つかりません" />
+              </span>
+            )}
+          </SidebarItem>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem disabled={!registered} onSelect={() => void unregister()}>
+            {registered ? "登録を解除" : "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    </li>
+  );
+}
+
+/** サイドバーの 1 行。ContextMenuTrigger の asChild で包めるよう、props を button にそのまま渡す。 */
+function SidebarItem({
+  icon,
+  selected,
+  onSelect,
+  unsaved,
+  count,
+  children,
+  ...props
+}: {
+  icon: ReactNode;
+  selected: boolean;
+  onSelect: () => void;
+  unsaved: boolean;
+  count: number | null;
+  children: ReactNode;
+} & Omit<ComponentProps<"button">, "onSelect">) {
+  return (
+    <button
+      type="button"
+      {...props}
+      onClick={onSelect}
+      aria-current={selected ? "page" : undefined}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
+        selected ? "bg-accent font-medium text-accent-foreground" : "hover:bg-muted",
+      )}
+    >
+      {icon}
+      {children}
+      {unsaved && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存の変更あり" />}
+      {count !== null && (
+        <Badge variant={selected ? "default" : "secondary"} aria-label={`${count} 件`}>
+          {count}
+        </Badge>
+      )}
+    </button>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { loadProjects } from "@/state/projects";
 import { useStore } from "@/state/store";
 import { ConflictDialog } from "@/ui/ConflictDialog";
 import { QuitGuard } from "@/ui/QuitGuard";
@@ -11,7 +12,7 @@ export default function App() {
   const loadClaudeJson = useStore((state) => state.loadClaudeJson);
 
   useEffect(() => {
-    void loadClaudeJson();
+    void loadClaudeJson().then(loadProjects);
   }, [loadClaudeJson]);
 
   return (

@@ -18,6 +18,7 @@
       "allow": [
         { "path": "$HOME/.claude.json" },
         { "path": "$HOME/**" },
+        { "path": "$HOME/**/.mcp.json" },
         { "path": "$APPDATA/**" }
       ]
     },

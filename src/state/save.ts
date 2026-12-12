@@ -22,7 +22,7 @@ export async function save({ overwrite = false }: { overwrite?: boolean } = {}):
     }
     await backupBeforeSave(load.path);
     await atomicWrite(load.path, plan.text);
-    useStore.getState().setLoaded(load.path, plan.text);
+    useStore.getState().setLoaded(load, plan.text);
     useStore.setState({ saveState: { status: "idle" } });
     return true;
   } catch (error) {
@@ -37,7 +37,7 @@ export function takeExternal(): void {
   if (load.status !== "ready" || saveState.status !== "conflict") return;
   try {
     const taken = takeExternalChanges(load.text, saveState.latestText, working, saveState.names);
-    useStore.getState().setLoaded(load.path, saveState.latestText, taken);
+    useStore.getState().setLoaded(load, saveState.latestText, taken);
     useStore.setState({ saveState: { status: "idle" } });
   } catch (error) {
     useStore.setState({ saveState: { status: "error", message: errorMessage(error) } });

@@ -1,3 +1,4 @@
+import { homeDir } from "@tauri-apps/api/path";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { create } from "zustand";
 import { changedServers, diffServers } from "@/core/diff";
@@ -5,15 +6,22 @@ import { fromForm, type ServerForm } from "@/core/form";
 import type { ClaudeJsonModel, OkServer, ProjectPath, ServerMap, ServerName } from "@/core/model";
 import { parseClaudeJson } from "@/core/parse";
 import type { JsonEdit } from "@/core/patch";
+import { sidebarProjects, type McpJsonFile, type SidebarProject } from "@/core/projects";
 import { hasErrors, validateServer } from "@/core/validate";
 import { filterServers, parseErrorMessage } from "@/core/view";
 import { claudeJsonPath } from "@/io/paths";
 
-/** ready の text と model は最後に読み込んだ（または保存した）ときのファイルで、下書きの比べ元になる。 */
+/**
+ * ready の text と model は最後に読み込んだ（または保存した）ときのファイルで、下書きの比べ元になる。
+ * home はホームディレクトリで、パスを `~` で見せるのと、入力された `~` を展開するのに使う。
+ */
 export type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; path: string; text: string; model: ClaudeJsonModel };
+  | { status: "ready"; path: string; home: string; text: string; model: ClaudeJsonModel };
+
+/** ~/.claude.json のパスとホーム。 */
+export type ClaudeJsonLocation = { path: string; home: string };
 
 export type Selection = { kind: "global" } | { kind: "project"; project: ProjectPath };
 
@@ -26,6 +34,12 @@ export type SaveState =
 
 export type State = {
   load: LoadState;
+  /** 手動登録したプロジェクト（F-61）。projects.json の順。 */
+  registered: readonly ProjectPath[];
+  /** サイドバーのプロジェクトの `.mcp.json`。まだ読んでいないプロジェクトは入っていない。 */
+  mcpFiles: ReadonlyMap<ProjectPath, McpJsonFile>;
+  /** プロジェクトのディレクトリがあるか。undefined は確かめられなかった（警告を出さない）。 */
+  dirs: ReadonlyMap<ProjectPath, boolean | undefined>;
   /** グローバルのサーバーの下書き。保存するまでファイルには書かない（F-20）。 */
   working: ServerMap;
   /**
@@ -44,7 +58,9 @@ export type State = {
    * 読み込んだ（または保存した）テキストを比べ元にし、下書きをそこから作り直す。
    * working を渡せば、下書きはそれにする。
    */
-  setLoaded: (path: string, text: string, working?: ServerMap) => void;
+  setLoaded: (file: ClaudeJsonLocation, text: string, working?: ServerMap) => void;
+  /** サイドバーで選ぶ。検索語を消し、そのスコープの先頭のサーバーを選ぶ。 */
+  selectScope: (selection: Selection) => void;
   selectServer: (name: ServerName) => void;
   setQuery: (query: string) => void;
   toggleReveal: (name: ServerName) => void;
@@ -62,6 +78,9 @@ const EMPTY: ServerMap = new Map();
 
 export const useStore = create<State>()((set, get) => ({
   load: { status: "loading" },
+  registered: [],
+  mcpFiles: new Map(),
+  dirs: new Map(),
   working: EMPTY,
   invalidForms: new Map(),
   selection: { kind: "global" },
@@ -71,31 +90,39 @@ export const useStore = create<State>()((set, get) => ({
   saveState: { status: "idle" },
 
   loadClaudeJson: async () => {
-    let path: string;
+    let file: ClaudeJsonLocation;
     let text: string;
     try {
-      path = await claudeJsonPath();
+      const [path, home] = await Promise.all([claudeJsonPath(), homeDir()]);
+      file = { path, home };
       text = await readTextFile(path);
     } catch (error) {
       set({ load: { status: "error", message: String(error) } });
       return;
     }
-    get().setLoaded(path, text);
+    get().setLoaded(file, text);
   },
 
-  setLoaded: (path, text, working) =>
+  setLoaded: ({ path, home }, text, working) =>
     set((state) => {
       const parsed = parseClaudeJson(text);
       if (!parsed.ok) return { load: { status: "error", message: parseErrorMessage(parsed.error) } };
       const model = parsed.value;
       const next = working ?? model.user;
       return {
-        load: { status: "ready", path, text, model },
+        load: { status: "ready", path, home, text, model },
         working: next,
         invalidForms: new Map(),
         selectedServer: pickSelection(next, state.query, state.selectedServer),
       };
     }),
+
+  selectScope: (selection) =>
+    set((state) => ({
+      selection,
+      query: "",
+      selectedServer: pickSelection(selectedServers({ ...state, selection }), "", null),
+    })),
 
   selectServer: (name) => set({ selectedServer: name }),
 
@@ -175,6 +202,19 @@ export function selectedServers({ load, selection, working }: State): ServerMap 
   return load.model.projects.get(selection.project)?.servers ?? EMPTY;
 }
 
+/** サイドバーのプロジェクト。入力が同じなら同じ配列を返す。 */
+export const projectList = memoSelector(
+  (state: State) => [state.load, state.registered] as const,
+  ([load, registered]): SidebarProject[] => (load.status === "ready" ? sidebarProjects(load.model, registered) : []),
+);
+
+/** プロジェクトのサーバーの数。local と `.mcp.json` の合計（§4.1）。 */
+export function projectServerCount({ load, mcpFiles }: State, project: ProjectPath): number {
+  const local = load.status === "ready" ? (load.model.projects.get(project)?.servers.size ?? 0) : 0;
+  const mcp = mcpFiles.get(project);
+  return local + (mcp?.status === "loaded" ? mcp.servers.size : 0);
+}
+
 export function otherNames(servers: ServerMap, name: ServerName | null): Set<string> {
   const names = new Set<string>(servers.keys());
   if (name !== null) names.delete(name);
@@ -205,6 +245,23 @@ export function draftStatus({ load, working, invalidForms }: State): DraftStatus
   const status = { edits, changed: changedServers(edits), unsaved: edits.length > 0 || blocked, blocked };
   lastDraft = { inputs, status };
   return status;
+}
+
+/**
+ * 入力が前回と同じ（===）なら前回の結果を返すセレクター。zustand のセレクターは
+ * 毎回新しい配列やオブジェクトを返すと描画が止まらなくなるので、計算した値はこれで包む。
+ */
+function memoSelector<Inputs extends readonly unknown[], Result>(
+  inputsOf: (state: State) => Inputs,
+  compute: (inputs: NoInfer<Inputs>) => Result,
+): (state: State) => Result {
+  let last: { inputs: Inputs; result: Result } | undefined;
+  return (state) => {
+    const inputs = inputsOf(state);
+    if (last?.inputs.every((input, i) => input === inputs[i])) return last.result;
+    last = { inputs, result: compute(inputs) };
+    return last.result;
+  };
 }
 
 function pickSelection(servers: ServerMap, query: string, preferred: ServerName | null): ServerName | null {

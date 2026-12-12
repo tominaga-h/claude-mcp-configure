@@ -17,6 +17,7 @@ export function ServerList() {
   const { changed } = useStore(draftStatus);
   const invalidForms = useStore((state) => state.invalidForms);
   const [adding, setAdding] = useState(false);
+  const global = useStore((state) => state.selection.kind === "global");
 
   return (
     <section className="flex w-80 shrink-0 flex-col border-r">
@@ -35,7 +36,7 @@ export function ServerList() {
             className="pl-8"
           />
         </div>
-        <Button variant="outline" onClick={() => setAdding(true)}>
+        <Button variant="outline" disabled={!global} onClick={() => setAdding(true)}>
           <Plus aria-hidden />
           追加
         </Button>

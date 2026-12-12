@@ -31,6 +31,8 @@ export function ServerDetail() {
   const revealed = useStore((state) => name !== null && state.revealed.has(name));
   const toggleReveal = useStore((state) => state.toggleReveal);
   const editServer = useStore((state) => state.editServer);
+  // プロジェクトのサーバーは、編集と保存ができるようになるまで読むだけにする
+  const editable = useStore((state) => state.selection.kind === "global");
   const server = name === null ? undefined : servers.get(name);
 
   // 入力チェックに通っていない入力があればそれを、なければ下書きをフォームに出す
@@ -59,11 +61,12 @@ export function ServerDetail() {
               </div>
               <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                 <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
-                <Badge variant="secondary">グローバル</Badge>
+                <Badge variant="secondary">{editable ? "グローバル" : "local"}</Badge>
               </div>
-              <DeleteServerButton name={name} />
+              {editable && <DeleteServerButton name={name} />}
             </header>
             {form ? (
+              <fieldset disabled={!editable} className="contents">
               <ServerFields
                 form={form}
                 errors={errors}
@@ -79,6 +82,7 @@ export function ServerDetail() {
                   </>
                 }
               />
+              </fieldset>
             ) : (
               server.status === "invalid" && <Problems problems={server.problems} />
             )}
