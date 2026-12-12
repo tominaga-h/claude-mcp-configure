@@ -1,0 +1,220 @@
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Component, Path};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// 書いてよいのは、起動時に決めた `~/.claude.json` と、絶対パスで指定した `.mcp.json` だけ。
+pub fn check_writable(path: &Path, claude_json: &Path) -> Result<(), String> {
+    if path.components().any(|c| c == Component::ParentDir) {
+        return Err(format!("パスに .. を含められません: {}", path.display()));
+    }
+    let is_mcp_json = path.is_absolute() && path.file_name() == Some(OsStr::new(".mcp.json"));
+    if path == claude_json || is_mcp_json {
+        Ok(())
+    } else {
+        Err(format!("このパスには書き込めません: {}", path.display()))
+    }
+}
+
+/// 同じディレクトリの一時ファイルに書いて rename で置き換える（S-4）。
+/// 置き換える前のファイルの権限を引き継ぐ。シンボリックリンクはリンクのまま、リンク先を書き換える。
+pub fn atomic_write(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let target = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path)?,
+        _ => path.to_path_buf(),
+    };
+    let name = target
+        .file_name()
+        .ok_or_else(|| io::Error::other("ファイル名がありません"))?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let pid = std::process::id();
+    let tmp = target.with_file_name(format!(".{}.{pid}.{nanos}.tmp", name.display()));
+
+    let result = write_then_rename(&tmp, &target, contents);
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
+fn write_then_rename(tmp: &Path, target: &Path, contents: &[u8]) -> io::Result<()> {
+    let permissions = fs::metadata(target).ok().map(|meta| meta.permissions());
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if permissions.is_some() {
+        // 元の権限を移すまで、ほかのユーザーに中身（トークンなど）を読ませない
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    let mut file = options.open(tmp)?;
+    file.write_all(contents)?;
+    if let Some(permissions) = permissions {
+        file.set_permissions(permissions)?;
+    }
+    file.sync_all()?;
+    drop(file);
+
+    fs::rename(tmp, target)?;
+    if let Some(dir) = target.parent()
+        && let Ok(dir) = File::open(dir)
+    {
+        let _ = dir.sync_all();
+    }
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::PathBuf;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let dir = std::env::temp_dir().join(format!(
+                "mcp-configure-{name}-{}-{nanos}",
+                std::process::id()
+            ));
+            fs::create_dir(&dir).unwrap();
+            TempDir(dir)
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.0.join(name)
+        }
+
+        fn entries(&self) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(&self.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn keeps_the_permissions_of_the_replaced_file() {
+        for original in [0o600, 0o640] {
+            let dir = TempDir::new("mode");
+            let path = dir.path(".claude.json");
+            fs::write(&path, "{}").unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(original)).unwrap();
+
+            atomic_write(&path, b"{\"a\": 1}").unwrap();
+
+            assert_eq!(mode(&path), original);
+            assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\": 1}");
+        }
+    }
+
+    #[test]
+    fn replaces_the_contents_exactly() {
+        let dir = TempDir::new("contents");
+        let path = dir.path(".mcp.json");
+        fs::write(&path, "{\n  \"mcpServers\": {\n    \"long\": {}\n  }\n}\n").unwrap();
+        let contents = "{\n  \"mcpServers\": {}\n}\n";
+
+        atomic_write(&path, contents.as_bytes()).unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+        assert_eq!(dir.entries(), [".mcp.json"]);
+    }
+
+    #[test]
+    fn creates_the_file_when_it_does_not_exist() {
+        let dir = TempDir::new("create");
+        let path = dir.path(".mcp.json");
+
+        atomic_write(&path, b"{\"mcpServers\": {}}\n").unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"mcpServers\": {}}\n");
+        assert_eq!(dir.entries(), [".mcp.json"]);
+    }
+
+    #[test]
+    fn keeps_a_symlink_and_writes_to_its_target() {
+        let dir = TempDir::new("symlink");
+        let real = dir.path("dotfiles-claude.json");
+        let link = dir.path(".claude.json");
+        fs::write(&real, "{}").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        symlink("dotfiles-claude.json", &link).unwrap();
+
+        atomic_write(&link, b"{\"a\": 1}").unwrap();
+
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::read_link(&link).unwrap(),
+            Path::new("dotfiles-claude.json")
+        );
+        assert_eq!(fs::read_to_string(&real).unwrap(), "{\"a\": 1}");
+        assert_eq!(mode(&real), 0o600);
+        assert_eq!(dir.entries(), [".claude.json", "dotfiles-claude.json"]);
+    }
+
+    #[test]
+    fn leaves_no_temporary_file_when_the_rename_fails() {
+        let dir = TempDir::new("rename-fails");
+        let path = dir.path(".mcp.json");
+        fs::create_dir(&path).unwrap();
+
+        assert!(atomic_write(&path, b"{}").is_err());
+
+        assert!(path.is_dir());
+        assert_eq!(dir.entries(), [".mcp.json"]);
+    }
+
+    #[test]
+    fn leaves_the_file_untouched_when_the_directory_is_not_writable() {
+        let dir = TempDir::new("read-only");
+        let path = dir.path(".mcp.json");
+        fs::write(&path, "old").unwrap();
+        fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o555)).unwrap();
+
+        assert!(atomic_write(&path, b"new").is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(dir.entries(), [".mcp.json"]);
+    }
+
+    #[test]
+    fn allows_only_the_claude_json_and_absolute_mcp_json_paths() {
+        let claude_json = Path::new("/tmp/copy/claude.json");
+        let allowed = |path: &str| check_writable(Path::new(path), claude_json).is_ok();
+
+        assert!(allowed("/tmp/copy/claude.json"));
+        assert!(allowed("/Users/alice/dev/my-app/.mcp.json"));
+
+        assert!(!allowed("/tmp/x/other.json"));
+        assert!(!allowed("/Users/alice/.claude.json"));
+        assert!(!allowed("/Users/alice/dev/my-app/mcp.json"));
+        assert!(!allowed("dev/my-app/.mcp.json"));
+        assert!(!allowed("/Users/alice/dev/../.mcp.json"));
+        assert!(!allowed("/tmp/copy/../copy/claude.json"));
+    }
+}
