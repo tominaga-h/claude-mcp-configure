@@ -1,0 +1,72 @@
+import type { FormConfig, KeyValueRow } from "./form";
+
+/** フィールドごとのエラー（F-24）。無いフィールドは問題なし。 */
+export type FieldErrors = {
+  name?: string;
+  command?: string;
+  url?: string;
+  /** env / headers の行ごとのキーのエラー。添字は行の位置。 */
+  keys?: Readonly<Record<number, string>>;
+};
+
+/**
+ * 保存を止める入力チェック（F-24）。otherNames は、同じファイル・同じスコープにあるほかのサーバーの名前。
+ * 空白だけの値は空として扱う。
+ */
+export function validateServer(
+  name: string,
+  config: FormConfig,
+  otherNames: ReadonlySet<string>,
+): FieldErrors {
+  const errors: FieldErrors = {};
+  if (isBlank(name)) errors.name = "名前を入力してください";
+  else if (otherNames.has(name)) errors.name = "同じ名前のサーバーがあります";
+
+  let rows: readonly KeyValueRow[] | undefined;
+  switch (config.type) {
+    case "http":
+    case "sse":
+      if (isBlank(config.url)) errors.url = "url を入力してください";
+      else if (!isHttpUrl(config.url)) errors.url = "http:// か https:// で始まる URL を入力してください";
+      rows = config.headers;
+      break;
+    case "stdio":
+    case undefined:
+      if (isBlank(config.command)) errors.command = "command を入力してください";
+      rows = config.env;
+  }
+
+  const keys = keyErrors(rows ?? []);
+  if (Object.keys(keys).length > 0) errors.keys = keys;
+  return errors;
+}
+
+export function hasErrors(errors: FieldErrors): boolean {
+  return Object.keys(errors).length > 0;
+}
+
+/** 空のキーと、前の行と同じキーにエラーを付ける。 */
+function keyErrors(rows: readonly KeyValueRow[]): Record<number, string> {
+  const errors: Record<number, string> = {};
+  const seen = new Set<string>();
+  rows.forEach(({ key }, index) => {
+    if (isBlank(key)) errors[index] = "キーを入力してください";
+    else if (seen.has(key)) errors[index] = "同じキーがあります";
+    seen.add(key);
+  });
+  return errors;
+}
+
+function isHttpUrl(text: string): boolean {
+  if (!/^https?:\/\//i.test(text)) return false;
+  try {
+    new URL(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isBlank(text: string): boolean {
+  return text.trim() === "";
+}

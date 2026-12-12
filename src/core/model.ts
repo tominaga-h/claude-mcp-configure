@@ -33,6 +33,8 @@ export type ParsedServer =
     }
   | { status: "invalid"; raw: unknown; problems: string[] };
 
+export type OkServer = Extract<ParsedServer, { status: "ok" }>;
+
 export type ServerMap = ReadonlyMap<ServerName, ParsedServer>;
 
 export type ProjectEntry = {
