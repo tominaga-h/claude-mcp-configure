@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { loadProjects } from "@/state/projects";
 import { useStore } from "@/state/store";
 import { ConflictDialog } from "@/ui/ConflictDialog";
+import { ExternalChangeBanner } from "@/ui/ExternalChangeBanner";
 import { QuitGuard } from "@/ui/QuitGuard";
 import { ServerDetail } from "@/ui/ServerDetail";
 import { ServerList } from "@/ui/ServerList";
@@ -35,6 +36,7 @@ export default function App() {
           )}
         </main>
       )}
+      <ExternalChangeBanner />
       <ConflictDialog />
       <QuitGuard />
     </div>

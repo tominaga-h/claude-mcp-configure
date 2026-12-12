@@ -97,7 +97,10 @@ const MCP_ONLY_JSON = `{
 
 declare global {
   interface Window {
-    /** ほかのプログラムがファイルを書き換えたのを真似る。edit は今のテキストを受け取り、新しいテキストを返す。既定は ~/.claude.json。 */
+    /**
+     * ほかのプログラムがファイルを書き換えたのを真似る。edit は今のテキストを受け取り、新しいテキストを返す。
+     * 既定は ~/.claude.json。そのファイルを見張っていれば、変更の知らせも送る。
+     */
     __mockExternalEdit?: (edit: (text: string) => string, path?: string) => void;
     /** モックのファイルの中身。既定は ~/.claude.json。 */
     __mockReadFile?: (path?: string) => string | undefined;
@@ -142,6 +145,17 @@ export function installBrowserMock(): void {
   ]);
   let unsaved = false;
 
+  // fs の watch。変わったファイルを見張っている Channel に、本物の watchImmediate と同じ形のイベントを送る
+  type Watcher = { paths: readonly string[]; channel: { onmessage: (event: unknown) => void } };
+  const watchers = new Map<number, Watcher>();
+  let nextRid = 1;
+  const changed = (path: string) => {
+    for (const { paths, channel } of watchers.values()) {
+      if (!paths.includes(path)) continue;
+      setTimeout(() => channel.onmessage({ type: { modify: { kind: "data", mode: "content" } }, paths: [path], attrs: {} }));
+    }
+  };
+
   const readBytes = (path: unknown): ArrayBuffer => {
     const bytes = files.get(allowed(String(path)));
     if (!bytes) throw new Error(`browser mock: no such file: ${String(path)}`);
@@ -161,6 +175,7 @@ export function installBrowserMock(): void {
           }
           if (!dirs.has(parent(path))) throw new Error(`${path} に書き込めませんでした: No such file or directory`);
           files.set(path, encode(String(args.contents)));
+          changed(path);
           return null;
         }
         case "set_unsaved":
@@ -187,6 +202,15 @@ export function installBrowserMock(): void {
         case "plugin:fs|remove":
           files.delete(String(args.path));
           return null;
+        case "plugin:fs|watch": {
+          const paths = (args.paths as string[]).map((path) => allowed(path));
+          const rid = nextRid++;
+          watchers.set(rid, { paths, channel: args.onEvent as Watcher["channel"] });
+          return rid;
+        }
+        case "plugin:resources|close":
+          watchers.delete(Number(args.rid));
+          return null;
         case "plugin:path|resolve_directory":
           if (args.directory === APP_DATA_DIRECTORY) return APP_DATA;
           if (args.directory === HOME_DIRECTORY) return HOME;
@@ -208,12 +232,14 @@ export function installBrowserMock(): void {
     const path = decodeURIComponent(options?.headers?.path ?? "");
     if (!dirs.has(parent(path))) throw new Error(`browser mock: no such directory: ${parent(path)}`);
     files.set(path, new Uint8Array(args as Uint8Array));
+    changed(path);
     return null;
   };
 
   window.__mockExternalEdit = (edit, path = CLAUDE_JSON_PATH) => {
     const bytes = files.get(path);
     files.set(path, encode(edit(bytes ? decode(bytes) : "")));
+    changed(path);
   };
   window.__mockReadFile = (path = CLAUDE_JSON_PATH) => {
     const bytes = files.get(path);

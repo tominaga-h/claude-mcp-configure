@@ -37,7 +37,15 @@ import {
   type McpJsonFile,
   type SidebarProject,
 } from "@/core/projects";
-import { fileOfKey, sameFile, type ConfigFile, type LocationEdits, type McpjsonToggle, type SaveFile } from "@/core/save";
+import {
+  fileOf,
+  fileOfKey,
+  sameFile,
+  type ConfigFile,
+  type LocationEdits,
+  type McpjsonToggle,
+  type SaveFile,
+} from "@/core/save";
 import { predecessor, putServer, withoutServer } from "@/core/transfer";
 import { hasErrors, validateServer } from "@/core/validate";
 import { matchesQuery, parseErrorMessage } from "@/core/view";
@@ -60,6 +68,9 @@ export type SaveState =
   | { status: "saving" }
   | { status: "conflict"; files: FileConflict[] }
   | { status: "error"; message: string };
+
+/** 外部で変わったが読み込んでいないファイル。problem は読み取れない形になっているときの理由。 */
+export type ExternalChange = { file: ConfigFile; problem?: string };
 
 /** 競合したファイル。latestText は保存の直前に読み直したテキストで、`.mcp.json` が消えていれば null。 */
 export type FileConflict = { file: ConfigFile; latestText: string | null; servers: ServerRef[] };
@@ -104,6 +115,11 @@ export type State = {
   /** env / headers の値を伏せずに見せているサーバー（F-70）。refKey の集合。 */
   revealed: ReadonlySet<string>;
   saveState: SaveState;
+  /**
+   * 外部で変わったが、読み込んでいないファイル（F-5）。そのファイルに下書きがあるか、読み取れない形になっている。
+   * そのファイルの比べ元を新しくすると（保存・読み直し・取り込み）消える。
+   */
+  externalChanges: readonly ExternalChange[];
   loadClaudeJson: () => Promise<void>;
   /**
    * 保存したあとや外部の変更を取り込んだあとに、ファイルの比べ元を text にする（`.mcp.json` が無ければ null）。
@@ -158,6 +174,7 @@ export const useStore = create<State>()((set) => ({
   query: "",
   revealed: new Set(),
   saveState: { status: "idle" },
+  externalChanges: [],
 
   loadClaudeJson: async () => {
     let load: LoadState;
@@ -179,6 +196,7 @@ export const useStore = create<State>()((set) => ({
         working,
         mcpjsonDrafts,
         invalidForms,
+        externalChanges: [],
         selectedServer: pickSelection(visibleServers(next), state.selectedServer),
       };
     });
@@ -213,6 +231,7 @@ export const useStore = create<State>()((set) => ({
         mcpjsonDrafts: next.mcpjsonDrafts,
         working: next.working,
         invalidForms: next.invalidForms,
+        externalChanges: state.externalChanges.filter((other) => !sameFile(other.file, file)),
         selectedServer: pickSelection(visibleServers(next), state.selectedServer),
       };
     }),
@@ -524,6 +543,32 @@ export function overridersOf(state: State, ref: ServerRef): ServerLocation[] {
 }
 
 type Ready = Extract<LoadState, { status: "ready" }>;
+
+/** 未保存の下書きがあるファイル。入力エラーのフォームだけがあるファイルも含む。 */
+export function unsavedFiles(state: State): SaveFile[] {
+  const { changes, toggles, stashChanged } = draftStatus(state);
+  return [
+    ...changes.map(({ location }) => fileOf(location)),
+    ...[...state.invalidForms.keys()].map(fileOfKey),
+    ...(toggles.length > 0 ? [{ kind: "claude-json" } as const] : []),
+    ...(stashChanged ? [{ kind: "stash" } as const] : []),
+  ];
+}
+
+/** 外部の変更を見張るファイルのパス（F-5）。`~/.claude.json` と、読み込んだ `.mcp.json`。 */
+export function watchedPaths({ load, mcpFiles }: Pick<State, "load" | "mcpFiles">): string[] {
+  if (load.status !== "ready") return [];
+  const loaded = [...mcpFiles].filter(([, file]) => file.status === "loaded").map(([project]) => mcpJsonPath(project));
+  return [load.path, ...loaded];
+}
+
+/** 見張っているパスの設定ファイル。見張っていないパスなら null。 */
+export function fileAtPath({ load, mcpFiles }: Pick<State, "load" | "mcpFiles">, path: string): ConfigFile | null {
+  if (load.status !== "ready") return null;
+  if (path === load.path) return { kind: "claude-json" };
+  const project = [...mcpFiles.keys()].find((other) => mcpJsonPath(other) === path);
+  return project === undefined ? null : { kind: "mcp-json", project };
+}
 
 /** 保存先の設定ファイルのパス。 */
 export function filePath(load: Ready, file: ConfigFile): string {
