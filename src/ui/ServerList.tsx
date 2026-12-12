@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Box, CircleAlert, Layers, Plus, Search } from "lucide-react";
+import { CircleAlert, Layers, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { matchesQuery, scopeLabel, serverKind, serverSummary } from "@/core/view
 import { cn } from "@/lib/utils";
 import { draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "@/state/store";
 import { AddServerSheet } from "./AddServerSheet";
+import { CubeIcon } from "./CubeIcon";
 import { ServerContextMenu, useServerActions, type ServerActions } from "./ServerContextMenu";
 
 export function ServerList() {
@@ -37,7 +38,7 @@ export function ServerList() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="サーバーを検索"
             aria-label="サーバーを検索"
-            className="pl-8"
+            className="border-transparent pl-8"
           />
         </div>
         <Button variant="outline" onClick={() => setAdding(true)}>
@@ -112,16 +113,20 @@ function ServerRow({
           onClick={() => selectServer(serverRef)}
           aria-current={selected || undefined}
           className={cn(
-            "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
+            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left",
             selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
           )}
         >
-          <Box className={cn("size-6 shrink-0", disabled && !selected && "opacity-50")} aria-hidden />
+          <CubeIcon
+            className={cn("size-8 shrink-0", !selected && "text-zinc-700 dark:text-zinc-300", disabled && !selected && "opacity-50")}
+          />
           <div className={cn("min-w-0 flex-1", disabled && !selected && "opacity-60")}>
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">{serverRef.name}</span>
+              <span className="truncate text-[15px] font-semibold">{serverRef.name}</span>
               {server.status === "ok" ? (
-                <Badge variant="secondary">{serverKind(server.config)}</Badge>
+                <Badge variant="secondary" className={cn(selected && "bg-primary-foreground/20 text-primary-foreground")}>
+                  {serverKind(server.config)}
+                </Badge>
               ) : (
                 <Badge variant="destructive">エラー</Badge>
               )}

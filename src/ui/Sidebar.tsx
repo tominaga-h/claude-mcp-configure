@@ -29,7 +29,7 @@ export function Sidebar() {
     // 上の余白に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
     <aside data-tauri-drag-region className="flex w-64 shrink-0 flex-col gap-4 px-3 pt-13 pb-3">
       <SidebarItem
-        icon={<Globe className="size-5 text-primary" aria-hidden />}
+        icon={<Globe className="size-6 text-primary" aria-hidden />}
         selected={global}
         onSelect={() => selectScope({ kind: "global" })}
         unsaved={unsaved}
@@ -38,7 +38,7 @@ export function Sidebar() {
         <span className="flex-1">グローバル</span>
       </SidebarItem>
       <div className="flex min-h-0 flex-1 flex-col gap-1">
-        <div className="flex items-center justify-between pl-3 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between pl-3 text-xs font-semibold text-muted-foreground">
           <span>プロジェクト</span>
           <Button
             variant="ghost"
@@ -81,7 +81,7 @@ function ProjectItem({ project: { path, registered, hasVariant } }: { project: S
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <SidebarItem
-            icon={<Folder className="size-5 fill-current text-primary/80" aria-hidden />}
+            icon={<Folder className="size-6 fill-current text-primary/80" aria-hidden />}
             selected={selected}
             onSelect={() => selectScope({ kind: "project", project: path })}
             unsaved={unsaved}
@@ -152,7 +152,11 @@ function SidebarItem({
       {children}
       {unsaved && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存の変更あり" />}
       {count !== null && (
-        <Badge variant={selected ? "default" : "secondary"} aria-label={`${count} 件`}>
+        <Badge
+          variant={selected ? "default" : "secondary"}
+          className={cn("min-w-5 px-1.5 tabular-nums", !selected && "bg-foreground/10")}
+          aria-label={`${count} 件`}
+        >
           {count}
         </Badge>
       )}

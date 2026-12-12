@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Box, CircleAlert, Info, Trash2 } from "lucide-react";
+import { CircleAlert, Info, Trash2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,7 @@ import {
   toggleDestination,
   useStore,
 } from "@/state/store";
+import { CubeIcon } from "./CubeIcon";
 import { DeleteServerContent } from "./DeleteServerDialog";
 import { JsonPreview } from "./JsonPreview";
 import { useNameRequest } from "./NameConflictDialog";
@@ -83,14 +84,18 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <header className="flex items-center gap-4">
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted">
-          <Box className="size-8" aria-hidden />
+        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-muted">
+          <CubeIcon className="size-10 text-zinc-700 dark:text-zinc-300" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <h1 className="max-w-full truncate text-2xl font-semibold">{form?.name || name}</h1>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <h1 className="max-w-full truncate text-2xl font-bold">{form?.name || name}</h1>
           <div className="flex gap-1">
-            <Badge variant="secondary">{scopeLabel(locationOf(location))}</Badge>
-            {disabled && <Badge variant="outline">無効</Badge>}
+            <Badge className="h-6 bg-primary/10 px-2.5 text-[13px] text-primary">{scopeLabel(locationOf(location))}</Badge>
+            {disabled && (
+              <Badge variant="outline" className="h-6 px-2.5 text-[13px]">
+                無効
+              </Badge>
+            )}
           </div>
         </div>
         <DeleteServerButton serverRef={serverRef} />
