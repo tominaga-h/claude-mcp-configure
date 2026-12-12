@@ -17,13 +17,13 @@
 **内容:** pnpm で Tauri v2（React + TypeScript + Vite）の雛形を作る。Tailwind CSS、shadcn/ui、Vitest、zustand、jsonc-parser、`@tauri-apps/plugin-fs` を入れる。fs プラグインの capabilities を `$HOME/.claude.json` とホーム配下の `.mcp.json` の読み書きに絞る。画面はモックアップの 3 カラムの枠だけ（中身は空）。
 
 **受け入れ基準:**
-- [ ] `pnpm tauri dev` でウィンドウが開き、サイドバー・一覧・詳細の 3 カラムの枠が出る
-- [ ] フロントから `~/.claude.json` のサイズを読み取って表示できる（capabilities の確認）
-- [ ] `src/core/` に置いたダミーのテストが `pnpm test` で通る
+- [x] `pnpm tauri dev` でウィンドウが開き、サイドバー・一覧・詳細の 3 カラムの枠が出る
+- [x] フロントから `~/.claude.json` のサイズを読み取って表示できる（capabilities の確認）
+- [x] `src/core/` に置いたダミーのテストが `pnpm test` で通る
 
 **確認:**
-- [ ] `pnpm build` と `cargo check` が通る
-- [ ] 手動: ウィンドウが開き、ファイルサイズが表示される
+- [x] `pnpm build` と `cargo check` が通る
+- [x] 手動: ウィンドウが開き、ファイルサイズが表示される
 
 **依存:** なし
 **触るファイル:** `package.json`、`vite.config.ts`、`tailwind` 設定、`src/App.tsx`、`src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json`
