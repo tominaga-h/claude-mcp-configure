@@ -12,7 +12,7 @@ Tauri v2 + React + TypeScript で、`~/.claude.json` と各プロジェクトの
 ## 設計上の判断
 
 - **ロジックと UI を分ける。** `src/core/` は Tauri にも React にも依存しない純粋な TS とする（読み込み・差し替え・検証・優先順位の計算・貼り付けの解釈）。ファイル操作は `src/io/` にまとめ、インターフェース越しに呼ぶ。core はメモリ上のテキストだけで Vitest からテストできる
-- **保存はテキストの差分適用で行う。** jsonc-parser の `modify` で、`mcpServers`、`projects[パス].mcpServers`、`projects[パス].disabledMcpjsonServers` のサブツリーだけを差し替える編集を作り、保存直前に読み直した最新テキストへ `applyEdits` する。ファイル全体を `JSON.stringify` で書き直すことはしない
+- **保存はテキストの差分適用で行う。** jsonc-parser の `parseTree` で得た位置から、編集したサーバー 1 件（`["mcpServers", 名前]` など）や `disabledMcpjsonServers` だけを差し替える編集を作り、保存直前に読み直した最新テキストへ `applyEdits` する。ファイル全体を `JSON.stringify` で書き直すことはしない。`modify` は同じ行の兄弟まで整形し直すので使わない（Task 3 で測定）
 - **アトミック書き込みだけは Rust の小さなコマンドにする。** fs プラグインでは「一時ファイルに書いて rename し、元のパーミッション（`0600`）を引き継ぐ」処理を確実に書けないため、`atomic_write(path, contents)` を Rust 側に 1 つだけ用意する（20〜30 行程度）。SPEC の「Rust は雛形のみ」からの唯一の例外
 - **編集中の状態は zustand で持つ。** 「最後に読み込んだ状態」と「未保存の下書き」を分けて持ち、差分から保存対象のサブツリーと未保存の印を求める
 - **開発中は本物の `~/.claude.json` に書かない。** 環境変数 `MCP_CONFIGURE_CLAUDE_JSON` で読み書き先を差し替えられるようにし、Checkpoint 2 までは `~/.claude.json` のコピーで動かす
@@ -35,7 +35,7 @@ tests/fixtures/  匿名化した .claude.json / .mcp.json のサンプル
 ### Phase 1: 土台と保存ロジック
 - [x] Task 1: Tauri v2 + React + Tailwind + shadcn/ui の雛形
 - [x] Task 2: `~/.claude.json` を読み込んでモデルにする（core/parse）
-- [ ] Task 3: MCP 部分だけを差し替える保存ロジック（core/patch）
+- [x] Task 3: MCP 部分だけを差し替える保存ロジック（core/patch）
 - [ ] Task 4: 安全な書き込み（atomic_write、バックアップ、パスの差し替え）
 
 ### Checkpoint 1: 土台

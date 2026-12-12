@@ -54,12 +54,12 @@
 **内容:** 「最新のファイルテキスト」と「保存したいサブツリー（トップの `mcpServers`、`projects[パス].mcpServers`、`projects[パス].disabledMcpjsonServers`）」を受け取り、jsonc-parser の `modify` + `applyEdits` で新しいテキストを返す純粋関数を作る。サブツリーが空になったら、キーを空オブジェクトとして残す（キー自体は消さない）。`projects[パス]` が無ければ作る（F-64）。あわせて、読み込み時と保存直前のテキストを比べ、自分が編集したサブツリーが外部でも変わっていないかを判定する関数を作る（S-5）。
 
 **受け入れ基準:**
-- [ ] 差し替え後のテキストを JSON として読むと、差し替え対象以外のキーの値とキー順が元と一致する。差し替え対象の外側のバイト列も元と一致する
-- [ ] `projects[パス]` が無いときは `{"mcpServers": {…}}` だけのエントリが追加される
-- [ ] 外部で同じサブツリーが変わったときだけ「競合あり」と判定される
+- [x] 差し替え後のテキストを JSON として読むと、差し替え対象以外のキーの値とキー順が元と一致する。差し替え対象の外側のバイト列も元と一致する
+- [x] `projects[パス]` が無いときは `{"mcpServers": {…}}` だけのエントリが追加される
+- [x] 外部で同じサブツリーが変わったときだけ「競合あり」と判定される
 
 **確認:**
-- [ ] `pnpm test` が通る（438KB 相当のフィクスチャでも確かめる）
+- [x] `pnpm test` が通る（438KB 相当のフィクスチャでも確かめる）
 
 **注意:** `JSON.parse` は数字だけのキー（例: サーバー名 `"1"`）をオブジェクトの先頭に並べ替える。差し替え位置やキー順は jsonc-parser の `parseTree` から取ること（Task 2 で判明）。
 
@@ -213,6 +213,8 @@
 - [ ] `pnpm test` と `pnpm build` が通る
 - [ ] 手動: テスト用のディレクトリに `.mcp.json` を置いて確かめる
 
+**注意:** `applyJsonEdits` は、パスの途中の親がオブジェクトでないとき（例: `projects[p]` が文字列）に例外を投げる。parse はそうしたプロジェクトを読み飛ばすので、手動登録したパスで起こりうる。保存時にエラーとして表示すること（Task 3 で判明）。
+
 **依存:** Task 9
 **触るファイル:** `src/state/store.ts`、`src/state/save.ts`、`src/ui/ServerList.tsx`、`src/io/fs.ts`
 **規模:** M
@@ -230,6 +232,8 @@
 
 **確認:**
 - [ ] `pnpm test`（core/secrets のテスト）と `pnpm build` が通る
+
+**注意:** 新規の `.mcp.json` は `"{}\n"` を元に `applyJsonEdits` で `["mcpServers", 名前]` を足せば、2 スペース整形と末尾の改行が付いた形になる（Task 3 で確認）。
 
 **依存:** Task 10
 **触るファイル:** `src/core/secrets.ts`、`src/core/secrets.test.ts`、`src/ui/AddServerSheet.tsx`、`src/state/save.ts`

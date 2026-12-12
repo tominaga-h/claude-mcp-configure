@@ -34,7 +34,7 @@ Claude Code の MCP サーバー設定を、スコープ（グローバル／プ
 | 言語 | **TypeScript**（Rust は Tauri の雛形とプラグイン登録のみ） | 作者が TS で書きたい。ファイル操作は Tauri の公式プラグインを TS から呼ぶ |
 | UI | **React** | |
 | スタイル・部品 | **Tailwind CSS + shadcn/ui**（Radix ベース） | 色・角丸・フォント（システムフォント）を macOS 風に調整して使う |
-| JSON の部分書き換え | **jsonc-parser**（`modify` / `applyEdits`） | ファイル全体を書き直さず、該当箇所だけ文字列として差し替えられる（§6.1） |
+| JSON の部分書き換え | **jsonc-parser**（`parseTree` / `findNodeAtLocation` / `applyEdits`） | 構文木の位置から、該当エントリだけを差し替えるテキスト編集を作る（§6.1）。`modify` は編集位置の行全体を整形し直し、同じ行の兄弟まで書き換えるため使わない |
 | ファイル操作・監視 | `@tauri-apps/plugin-fs`（`watch` を含む） | |
 | 半透明サイドバー | `window-vibrancy`（Rust 側で設定） | モックアップの見た目を再現する |
 | テスト | Vitest | 保存ロジックなど UI 以外を中心にテストする |
@@ -172,7 +172,7 @@ Claude Code の MCP サーバー設定を、スコープ（グローバル／プ
   - トップレベルの `mcpServers`
   - `projects[パス].mcpServers`
   - `projects[パス].disabledMcpjsonServers`
-- **S-2** それ以外の部分は、値・キー順・数値の表記・空白を含めて 1 バイトも変えない。そのため、ファイル全体を `JSON.parse` → `JSON.stringify` で書き直すことはせず、jsonc-parser の `modify` で該当サブツリーだけを差し替えるテキスト編集を作り、`applyEdits` で適用する
+- **S-2** それ以外の部分は、値・キー順・数値の表記・空白を含めて 1 バイトも変えない。そのため、ファイル全体を `JSON.parse` → `JSON.stringify` で書き直すことはせず、jsonc-parser の `parseTree` で得た位置から、編集したサーバーのエントリ（1 件単位）だけを差し替えるテキスト編集を作り、`applyEdits` で適用する
 - **S-3** 差し替える部分のインデントは Claude Code の出力に合わせて 2 スペースにする
 - **S-4** 書き込みは同じディレクトリの一時ファイルに書いてから rename する（アトミックな置き換え）。ファイルのパーミッション（現状 `0600`）を維持する
 - **S-5** 読み込み後に外部で変更されたサブツリーと、自分が編集したサブツリーが重なった場合は、上書きせずに「外部の変更を取り込む／自分の変更で上書きする／キャンセル」を選ばせる。重ならない外部変更はそのまま残す
