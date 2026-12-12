@@ -1,3 +1,4 @@
+mod backups;
 mod files;
 mod quit;
 
@@ -30,8 +31,18 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .manage(quit::Unsaved::default())
-        .menu(quit::menu)
-        .on_menu_event(quit::on_menu_event)
+        .menu(|app| {
+            let menu = quit::menu(app)?;
+            backups::add_menu_item(app, &menu)?;
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == backups::MENU_ID {
+                backups::open(app);
+            } else {
+                quit::on_menu_event(app, event);
+            }
+        })
         .on_window_event(quit::on_window_event)
         .setup(|app| {
             let env = std::env::var_os(files::CLAUDE_JSON_ENV);
