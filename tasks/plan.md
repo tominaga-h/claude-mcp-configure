@@ -67,7 +67,7 @@ tests/fixtures/  匿名化した .claude.json / .mcp.json のサンプル
 - [x] Task 15: 外部変更の監視と自動再読み込み
 
 ### Phase 5: 仕上げ
-- [ ] Task 16: 見た目の仕上げ（半透明サイドバー、macOS 風の調整、ダークモード、アイコン）
+- [x] Task 16: 見た目の仕上げ（半透明サイドバー、macOS 風の調整、ダークモード、アイコン）
 
 ### Checkpoint 4: 完成
 - [ ] SPEC §9 の受け入れ基準をすべて満たす
