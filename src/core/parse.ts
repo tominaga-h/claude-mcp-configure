@@ -1,7 +1,10 @@
 import type {
+  ClaudeJsonModel,
   McpJsonModel,
   ParsedServer,
   ParseResult,
+  ProjectEntry,
+  ProjectPath,
   ServerConfig,
   ServerMap,
   ServerName,
@@ -106,19 +109,48 @@ function parseServer(raw: unknown): ParsedServer {
   return invalid(raw, [`type must be "stdio", "http" or "sse"`]);
 }
 
+function invalidField(path: string, message: string): ParseResult<never> {
+  return { ok: false, error: { kind: "invalid-field", path, message } };
+}
+
 function readServers(object: JsonObject, path: string): ParseResult<ServerMap> {
   const value = field(object, "mcpServers");
   if (value === undefined) return { ok: true, value: new Map() };
-  if (!isObject(value)) {
-    return {
-      ok: false,
-      error: { kind: "invalid-field", path, message: "must be an object" },
-    };
-  }
+  if (!isObject(value)) return invalidField(path, "must be an object");
   const servers = new Map(
     Object.entries(value).map(([name, raw]) => [name as ServerName, parseServer(raw)]),
   );
   return { ok: true, value: servers };
+}
+
+function readDisabled(project: JsonObject, path: string): ParseResult<ServerName[]> {
+  const value = field(project, "disabledMcpjsonServers");
+  if (value === undefined) return { ok: true, value: [] };
+  if (!Array.isArray(value)) return invalidField(path, "must be an array");
+  return { ok: true, value: value.filter((name): name is ServerName => typeof name === "string") };
+}
+
+function readProjects(root: JsonObject): ParseResult<ClaudeJsonModel["projects"]> {
+  const value = field(root, "projects");
+  if (value === undefined) return { ok: true, value: new Map() };
+  if (!isObject(value)) return invalidField("projects", "must be an object");
+  const projects = new Map<ProjectPath, ProjectEntry>();
+  for (const [path, project] of Object.entries(value)) {
+    if (!isObject(project)) continue;
+    if (!Object.hasOwn(project, "mcpServers") && !Object.hasOwn(project, "disabledMcpjsonServers")) {
+      continue;
+    }
+    const at = `projects[${JSON.stringify(path)}]`;
+    const servers = readServers(project, `${at}.mcpServers`);
+    if (!servers.ok) return servers;
+    const disabled = readDisabled(project, `${at}.disabledMcpjsonServers`);
+    if (!disabled.ok) return disabled;
+    projects.set(path as ProjectPath, {
+      servers: servers.value,
+      disabledMcpjsonServers: disabled.value,
+    });
+  }
+  return { ok: true, value: projects };
 }
 
 function parseRoot(text: string): ParseResult<JsonObject> {
@@ -131,6 +163,16 @@ function parseRoot(text: string): ParseResult<JsonObject> {
   }
   if (!isObject(value)) return { ok: false, error: { kind: "not-an-object" } };
   return { ok: true, value };
+}
+
+export function parseClaudeJson(text: string): ParseResult<ClaudeJsonModel> {
+  const root = parseRoot(text);
+  if (!root.ok) return root;
+  const user = readServers(root.value, "mcpServers");
+  if (!user.ok) return user;
+  const projects = readProjects(root.value);
+  if (!projects.ok) return projects;
+  return { ok: true, value: { user: user.value, projects: projects.value } };
 }
 
 export function parseMcpJson(text: string): ParseResult<McpJsonModel> {

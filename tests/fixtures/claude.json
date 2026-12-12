@@ -1,0 +1,59 @@
+{
+  "numStartups": 42,
+  "theme": "dark",
+  "autoUpdates": true,
+  "tipsHistory": { "memory-command": 3 },
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.example.com/mcp/",
+      "headers": { "Authorization": "Bearer ghp_FAKE" }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@example/fs-mcp", "/Users/alice/notes"]
+    },
+    "docs-search": {
+      "command": "uvx",
+      "args": ["docs-search-mcp@latest"],
+      "env": { "DOCS_REGION": "us-east-1" },
+      "SomeTool": { "type": "http", "url": "https://tools.example.com/mcp" }
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://events.example.com/sse"
+    }
+  },
+  "projects": {
+    "/Users/alice": {
+      "allowedTools": [],
+      "history": [{ "display": "hello", "pastedContents": {} }],
+      "hasTrustDialogAccepted": true
+    },
+    "/Users/alice/dev/my-app": {
+      "allowedTools": [],
+      "mcpServers": {
+        "db": {
+          "type": "stdio",
+          "command": "node",
+          "args": ["./scripts/db-mcp.js"],
+          "env": { "DATABASE_URL": "postgres://localhost/my_app_dev" }
+        }
+      },
+      "disabledMcpjsonServers": ["browser"],
+      "hasTrustDialogAccepted": true
+    },
+    "/Users/alice/dev/shared-lib": {
+      "allowedTools": [],
+      "disabledMcpjsonServers": ["tickets"]
+    },
+    "/Users/alice/dev/empty-mcp": {
+      "mcpServers": {}
+    },
+    "/Users/alice/tmp/scratch": {
+      "allowedTools": ["Bash"],
+      "lastCost": 0.12
+    }
+  },
+  "userID": "0000000000000000000000000000000000000000000000000000000000000000"
+}
