@@ -21,7 +21,12 @@ export function validateServer(
   const errors: FieldErrors = {};
   if (isBlank(name)) errors.name = "名前を入力してください";
   else if (otherNames.has(name)) errors.name = "同じ名前のサーバーがあります";
+  return { ...errors, ...validateConfig(config) };
+}
 
+/** 名前を除いた、設定本体の入力チェック。 */
+export function validateConfig(config: FormConfig): FieldErrors {
+  const errors: FieldErrors = {};
   let rows: readonly KeyValueRow[] | undefined;
   if (isRemoteForm(config)) {
     if (isBlank(config.url)) errors.url = "url を入力してください";
@@ -31,7 +36,6 @@ export function validateServer(
     if (isBlank(config.command)) errors.command = "command を入力してください";
     rows = config.env;
   }
-
   const keys = keyErrors(rows ?? []);
   if (Object.keys(keys).length > 0) errors.keys = keys;
   return errors;

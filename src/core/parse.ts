@@ -101,7 +101,8 @@ function parseRemote(raw: JsonObject, type: "http" | "sse"): ParsedServer {
   return valid(raw, REMOTE_KEYS, { type, url, ...(headers && { headers }) });
 }
 
-function parseServer(raw: unknown): ParsedServer {
+/** サーバー 1 件の設定を読む。形が正しくなければ invalid と、その理由を返す。 */
+export function parseServer(raw: unknown): ParsedServer {
   if (!isObject(raw)) return invalid(raw, ["entry must be an object"]);
   const type = field(raw, "type");
   if (type === undefined || type === "stdio") return parseStdio(raw, type);
