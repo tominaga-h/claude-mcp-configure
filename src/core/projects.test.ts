@@ -222,6 +222,12 @@ describe("projectSuggestions", () => {
     ]);
   });
 
+  it("隠しフォルダー（. で始まる）は最後に並べる", () => {
+    const suggestions = projectSuggestions(history("/Users/alice/.claude", "/Users/alice/dev/zeta", "/Users/alice/.config"), [], "", HOME);
+
+    expect(suggestions.map((s) => s.name)).toEqual(["zeta", ".claude", ".config"]);
+  });
+
   it("入力した文字を含むものだけに絞る。~ で始めても絶対パスでも、大文字小文字は区別しない", () => {
     const projects = history("/Users/alice/dev/MyApp", "/Users/alice/work/other");
 

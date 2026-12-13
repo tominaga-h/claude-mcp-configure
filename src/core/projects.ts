@@ -125,7 +125,7 @@ export type ProjectSuggestion = { path: ProjectPath; name: string; display: stri
 /**
  * 登録の候補（F-60）。~/.claude.json の projects には Claude Code で開いたフォルダーが入っているので、
  * サイドバーに無いものを、入力した文字（フォルダー名かパスの一部、大文字小文字は区別しない）で絞って並べる。
- * NFC と NFD の 2 つのキーがあれば 1 つにまとめ、フォルダー名の順にする。
+ * NFC と NFD の 2 つのキーがあれば 1 つにまとめ、フォルダー名の順にする。隠しフォルダーは最後に置く。
  */
 export function projectSuggestions(
   model: ClaudeJsonModel,
@@ -146,8 +146,13 @@ export function projectSuggestions(
     }
     suggestions.push({ path, name: folderName(path), display });
   }
+  // `.claude` のような隠しフォルダーはプロジェクトとして選ぶことがまず無いので、後ろに回す
+  const hidden = (suggestion: ProjectSuggestion) => (suggestion.name.startsWith(".") ? 1 : 0);
   return suggestions.sort(
-    (a, b) => a.name.localeCompare(b.name, "ja", { sensitivity: "base" }) || byCodeUnit(a.display, b.display),
+    (a, b) =>
+      hidden(a) - hidden(b) ||
+      a.name.localeCompare(b.name, "ja", { sensitivity: "base" }) ||
+      byCodeUnit(a.display, b.display),
   );
 }
 

@@ -23,7 +23,8 @@ import { FolderIcon } from "./FolderIcon";
 export function RegisterProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      {/* 長いパスの候補で grid の列が広がらないよう、列をダイアログの幅に固定する */}
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>プロジェクトを登録</DialogTitle>
           <DialogDescription>
