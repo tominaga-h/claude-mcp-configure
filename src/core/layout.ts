@@ -5,8 +5,10 @@ export const DEFAULT_PANE_WIDTHS: PaneWidths = { sidebar: 270, list: 285 };
 
 const SIDEBAR = { min: 200, max: 420 };
 const LIST = { min: 240, max: 560 };
-/** 詳細のフォームとプレビューが崩れない幅。 */
-const DETAIL_MIN = 300;
+/**
+ * 詳細のフォームとプレビューが崩れない幅。サイドバーと一覧の最小と足すと、ウィンドウの最小幅（860px）になる。
+ */
+const DETAIL_MIN = 420;
 
 /**
  * それぞれの範囲に収め、詳細に DETAIL_MIN を残す。足りなければ一覧から、次にサイドバーから削る。

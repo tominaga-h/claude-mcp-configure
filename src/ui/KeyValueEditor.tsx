@@ -41,9 +41,9 @@ export function KeyValueEditor({
               aria-label={`${label} のキー ${index + 1}`}
               aria-invalid={errors[index] !== undefined || undefined}
               placeholder="キー"
-              className={cn(FIELD_INPUT, "w-[110px] shrink-0")}
+              className={cn(FIELD_INPUT, "min-w-0 flex-[2]")}
             />
-            <div className="relative min-w-0 flex-1">
+            <div className="relative min-w-0 flex-[3]">
               <Input
                 type={revealed ? "text" : "password"}
                 autoComplete="off"
