@@ -25,11 +25,14 @@ export function ServerList() {
   const [dialogs, actions] = useServerActions();
 
   return (
-    <section className="flex w-80 shrink-0 flex-col border-x bg-background">
-      <div data-tauri-drag-region="deep" className="flex h-13 shrink-0 items-center gap-2 border-b px-3">
+    <section className="flex w-[285px] shrink-0 flex-col border-l border-foreground/10">
+      <div
+        data-tauri-drag-region="deep"
+        className="flex h-14 shrink-0 items-center gap-2 border-b border-foreground/10 bg-background/40 px-3"
+      >
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-[18px] -translate-y-1/2 text-muted-foreground"
             aria-hidden
           />
           <Input
@@ -38,16 +41,16 @@ export function ServerList() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="サーバーを検索"
             aria-label="サーバーを検索"
-            className="border-transparent pl-8"
+            className="h-9 border-transparent bg-foreground/[0.06] pl-9 md:text-[15px] dark:bg-foreground/10"
           />
         </div>
-        <Button variant="outline" onClick={() => setAdding(true)}>
+        <Button variant="outline" className="h-9 px-3 text-[15px]" onClick={() => setAdding(true)}>
           <Plus aria-hidden />
           追加
         </Button>
         <AddServerSheet open={adding} onOpenChange={setAdding} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-background/85 px-2.5 pt-2.5 pb-3">
         {project !== null && <McpJsonNotice />}
         {visible.length === 0 ? (
           <p className="px-3 py-6 text-center text-muted-foreground">
@@ -113,18 +116,25 @@ function ServerRow({
           onClick={() => selectServer(serverRef)}
           aria-current={selected || undefined}
           className={cn(
-            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left",
-            selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+            "flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left",
+            selected ? "bg-primary text-primary-foreground" : "hover:bg-foreground/5",
           )}
         >
           <CubeIcon
-            className={cn("size-8 shrink-0", !selected && "text-zinc-700 dark:text-zinc-300", disabled && !selected && "opacity-50")}
+            outline={selected}
+            className={cn("size-8 shrink-0", !selected && "text-slate-600 dark:text-slate-300", disabled && !selected && "opacity-50")}
           />
           <div className={cn("min-w-0 flex-1", disabled && !selected && "opacity-60")}>
             <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold">{serverRef.name}</span>
+              <span className="truncate text-base leading-6 font-semibold">{serverRef.name}</span>
               {server.status === "ok" ? (
-                <Badge variant="secondary" className={cn(selected && "bg-primary-foreground/20 text-primary-foreground")}>
+                <Badge
+                  variant="secondary"
+                  className={cn(
+                    "h-[22px] px-2 text-[13px] font-normal",
+                    selected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-foreground/[0.07] text-foreground/80",
+                  )}
+                >
                   {serverKind(server.config)}
                 </Badge>
               ) : (
@@ -151,7 +161,7 @@ function ServerRow({
             </div>
             <div
               className={cn(
-                "truncate text-xs",
+                "truncate text-[13px] leading-5",
                 selected ? "text-primary-foreground/70" : "text-muted-foreground",
               )}
             >
