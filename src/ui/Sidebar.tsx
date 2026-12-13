@@ -27,7 +27,7 @@ export function Sidebar() {
 
   return (
     // 上の帯に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
-    <aside data-tauri-drag-region className="flex w-[270px] shrink-0 flex-col">
+    <aside data-tauri-drag-region className="sidebar-surface flex w-[270px] shrink-0 flex-col">
       <div data-tauri-drag-region className="mx-4 h-14 shrink-0 border-b border-foreground/10" />
       <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col gap-4 px-4 pt-5 pb-3">
         <SidebarItem

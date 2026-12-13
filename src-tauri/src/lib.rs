@@ -1,6 +1,7 @@
 mod backups;
 mod files;
 mod quit;
+mod settings;
 
 use std::path::PathBuf;
 use tauri::{Manager, State};
@@ -42,11 +43,14 @@ pub fn run() {
         .menu(|app| {
             let menu = quit::menu(app)?;
             backups::add_menu_item(app, &menu)?;
+            settings::add_menu_item(app, &menu)?;
             Ok(menu)
         })
         .on_menu_event(|app, event| {
             if event.id() == backups::MENU_ID {
                 backups::open(app);
+            } else if event.id() == settings::MENU_ID {
+                settings::open(app);
             } else {
                 quit::on_menu_event(app, event);
             }

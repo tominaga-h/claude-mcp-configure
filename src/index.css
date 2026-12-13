@@ -134,3 +134,8 @@
     @apply font-sans;
     }
 }
+
+/* vibrancy の上にサイドバーの色を重ね、透け具合を変える。--sidebar-fill は設定画面が決める（0% で標準の半透明）。 */
+.sidebar-surface {
+  background-color: color-mix(in oklab, var(--sidebar) var(--sidebar-fill, 0%), transparent);
+}

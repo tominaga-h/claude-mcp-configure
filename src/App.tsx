@@ -6,6 +6,7 @@ import { ExternalChangeBanner } from "@/ui/ExternalChangeBanner";
 import { QuitGuard } from "@/ui/QuitGuard";
 import { ServerDetail } from "@/ui/ServerDetail";
 import { ServerList } from "@/ui/ServerList";
+import { SettingsDialog } from "@/ui/SettingsDialog";
 import { Sidebar } from "@/ui/Sidebar";
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
       )}
       <ExternalChangeBanner />
       <ConflictDialog />
+      <SettingsDialog />
       <QuitGuard />
     </div>
   );
