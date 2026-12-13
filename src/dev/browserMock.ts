@@ -182,6 +182,9 @@ export function installBrowserMock(): void {
         case "set_unsaved":
           unsaved = Boolean(args.value);
           return null;
+        case "plugin:dialog|open":
+          console.info("browser mock: フォルダー選択（本物のアプリなら macOS の選択画面が開く）");
+          return `${HOME}/dev/picked-folder`;
         case "quit":
           console.info("browser mock: quit（本物のアプリならここで終了する）");
           return null;

@@ -119,6 +119,38 @@ export function resolveRegistration(
   return { status: "new", path: find([...model.projects.keys()]) ?? path };
 }
 
+/** 登録の候補 1 件。Claude Code で開いたことがあり、まだサイドバーに無いフォルダー。 */
+export type ProjectSuggestion = { path: ProjectPath; name: string; display: string };
+
+/**
+ * 登録の候補（F-60）。~/.claude.json の projects には Claude Code で開いたフォルダーが入っているので、
+ * サイドバーに無いものを、入力した文字（フォルダー名かパスの一部、大文字小文字は区別しない）で絞って並べる。
+ * NFC と NFD の 2 つのキーがあれば 1 つにまとめ、フォルダー名の順にする。
+ */
+export function projectSuggestions(
+  model: ClaudeJsonModel,
+  listed: readonly ProjectPath[],
+  query: string,
+  home: string,
+): ProjectSuggestion[] {
+  const needle = query.trim().normalize("NFC").toLowerCase();
+  const seen = new Set(listed.map((path) => path.normalize("NFC")));
+  const suggestions: ProjectSuggestion[] = [];
+  for (const path of model.projects.keys()) {
+    const key = path.normalize("NFC");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const display = abbreviateHome(path, home);
+    if (needle !== "" && !display.normalize("NFC").toLowerCase().includes(needle) && !key.toLowerCase().includes(needle)) {
+      continue;
+    }
+    suggestions.push({ path, name: folderName(path), display });
+  }
+  return suggestions.sort(
+    (a, b) => a.name.localeCompare(b.name, "ja", { sensitivity: "base" }) || byCodeUnit(a.display, b.display),
+  );
+}
+
 /**
  * `.mcp.json` のうち無効にしたサーバーの名前（F-41）。同じディレクトリが NFD と NFC の 2 つのキーで
  * 入っていれば、どちらかで無効にしたものを含める。

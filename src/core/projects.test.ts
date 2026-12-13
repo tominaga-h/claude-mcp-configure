@@ -10,6 +10,7 @@ import {
   mcpJsonPath,
   resolveRegistration,
   folderName,
+  projectSuggestions,
   sidebarProjects,
   toMcpJsonFile,
 } from "./projects";
@@ -199,5 +200,45 @@ describe("disabledMcpjsonServers", () => {
     const projects = { [NFD]: { disabledMcpjsonServers: ["a"] }, [NFC]: { disabledMcpjsonServers: ["b"] } };
 
     expect([...disabledMcpjsonServers(model(JSON.stringify({ projects })), path(NFC))].sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("projectSuggestions", () => {
+  const HOME = "/Users/alice";
+  const history = (...paths: string[]) =>
+    model(JSON.stringify({ projects: Object.fromEntries(paths.map((key) => [key, { mcpServers: {} }])) }));
+
+  it("Claude Code で開いたフォルダーのうち、サイドバーに無いものをフォルダー名の順に出す", () => {
+    const suggestions = projectSuggestions(
+      history("/Users/alice/dev/zeta", "/Users/alice/dev/alpha", "/Users/alice/dev/listed"),
+      [path("/Users/alice/dev/listed")],
+      "",
+      HOME,
+    );
+
+    expect(suggestions).toEqual([
+      { path: "/Users/alice/dev/alpha", name: "alpha", display: "~/dev/alpha" },
+      { path: "/Users/alice/dev/zeta", name: "zeta", display: "~/dev/zeta" },
+    ]);
+  });
+
+  it("入力した文字を含むものだけに絞る。~ で始めても絶対パスでも、大文字小文字は区別しない", () => {
+    const projects = history("/Users/alice/dev/MyApp", "/Users/alice/work/other");
+
+    expect(projectSuggestions(projects, [], "myapp", HOME).map((s) => s.name)).toEqual(["MyApp"]);
+    expect(projectSuggestions(projects, [], "~/work", HOME).map((s) => s.name)).toEqual(["other"]);
+    expect(projectSuggestions(projects, [], "/Users/alice/dev", HOME).map((s) => s.name)).toEqual(["MyApp"]);
+  });
+
+  it("NFC と NFD の 2 つのキーは 1 つにまとめ、どちらかがサイドバーにあれば出さない", () => {
+    expect(projectSuggestions(history(NFC, NFD), [], "", HOME)).toHaveLength(1);
+    expect(projectSuggestions(history(NFC, NFD), [path(NFD)], "", HOME)).toEqual([]);
+  });
+
+  it("濁点を分けて入力しても、分けずに入力しても見つかる", () => {
+    const projects = history(NFD);
+
+    expect(projectSuggestions(projects, [], "プロジェクト".normalize("NFC"), HOME)).toHaveLength(1);
+    expect(projectSuggestions(projects, [], "プロジェクト".normalize("NFD"), HOME)).toHaveLength(1);
   });
 });
