@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import claudeJson from "../../tests/fixtures/claude.json?raw";
 import type { ParsedServer, ParseError, ServerMap, ServerName } from "./model";
 import { parseClaudeJson } from "./parse";
+import { serverToJson } from "./serialize";
 import { filterServers, jsonTokens, MASK, parseErrorMessage, previewLines, serverSummary } from "./view";
 
 function userServers(text: string): ServerMap {
@@ -86,19 +87,16 @@ describe("serverSummary", () => {
 });
 
 describe("previewLines", () => {
-  it("伏せ字なら env の値だけを伏せ、キーとほかの値は残す", () => {
+  it("エントリを mcpServers に包み、収まる配列とオブジェクトは 1 行にする。伏せ字なら env の値だけを伏せる", () => {
     expect(previewLines("docs-search" as ServerName, server(fixture, "docs-search"), { mask: true })).toEqual([
-      `"docs-search": {`,
-      `  "command": "uvx",`,
-      `  "args": [`,
-      `    "docs-search-mcp@latest"`,
-      `  ],`,
-      `  "env": {`,
-      `    "DOCS_REGION": "${MASK}"`,
-      `  },`,
-      `  "SomeTool": {`,
-      `    "type": "http",`,
-      `    "url": "https://tools.example.com/mcp"`,
+      `{`,
+      `  "mcpServers": {`,
+      `    "docs-search": {`,
+      `      "command": "uvx",`,
+      `      "args": ["docs-search-mcp@latest"],`,
+      `      "env": { "DOCS_REGION": "${MASK}" },`,
+      `      "SomeTool": { "type": "http", "url": "https://tools.example.com/mcp" }`,
+      `    }`,
       `  }`,
       `}`,
     ]);
@@ -106,11 +104,37 @@ describe("previewLines", () => {
 
   it("伏せ字なら headers の値を伏せる", () => {
     expect(previewLines("github" as ServerName, server(fixture, "github"), { mask: true })).toEqual([
-      `"github": {`,
-      `  "type": "http",`,
-      `  "url": "https://api.example.com/mcp/",`,
-      `  "headers": {`,
-      `    "Authorization": "${MASK}"`,
+      `{`,
+      `  "mcpServers": {`,
+      `    "github": {`,
+      `      "type": "http",`,
+      `      "url": "https://api.example.com/mcp/",`,
+      `      "headers": { "Authorization": "${MASK}" }`,
+      `    }`,
+      `  }`,
+      `}`,
+    ]);
+  });
+
+  it("1 行に収まらない配列とオブジェクトは開いて書く", () => {
+    const servers = userServers(`{"mcpServers": {"long": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/alice/Documents"],
+      "env": {}
+    }}}`);
+
+    expect(previewLines("long" as ServerName, server(servers, "long"), { mask: true })).toEqual([
+      `{`,
+      `  "mcpServers": {`,
+      `    "long": {`,
+      `      "command": "npx",`,
+      `      "args": [`,
+      `        "-y",`,
+      `        "@modelcontextprotocol/server-filesystem",`,
+      `        "/Users/alice/Documents"`,
+      `      ],`,
+      `      "env": {}`,
+      `    }`,
       `  }`,
       `}`,
     ]);
@@ -120,8 +144,8 @@ describe("previewLines", () => {
     const github = previewLines("github" as ServerName, server(fixture, "github"), { mask: false });
     const docs = previewLines("docs-search" as ServerName, server(fixture, "docs-search"), { mask: false });
 
-    expect(github).toContain(`    "Authorization": "Bearer ghp_FAKE"`);
-    expect(docs).toContain(`    "DOCS_REGION": "us-east-1"`);
+    expect(github).toContain(`      "headers": { "Authorization": "Bearer ghp_FAKE" }`);
+    expect(docs).toContain(`      "env": { "DOCS_REGION": "us-east-1" },`);
   });
 
   it("type の無い stdio に type を足さない", () => {
@@ -129,20 +153,34 @@ describe("previewLines", () => {
     expect(lines.join("\n")).not.toContain(`"type"`);
   });
 
-  it("読み取れないエントリは元の JSON をそのまま出す", () => {
-    const broken = server(withInvalid, "broken");
-    if (broken.status !== "invalid") throw new Error("expected an invalid entry");
-
-    expect(previewLines("broken" as ServerName, broken, { mask: false }).join("\n")).toBe(
-      `"broken": ${JSON.stringify(broken.raw, null, 2)}`,
-    );
+  it("読み取れないエントリは元の値をそのまま出す", () => {
+    expect(previewLines("broken" as ServerName, server(withInvalid, "broken"), { mask: false })).toEqual([
+      `{`,
+      `  "mcpServers": {`,
+      `    "broken": {`,
+      `      "command": 42,`,
+      `      "env": { "TOKEN": "s3cret" }`,
+      `    }`,
+      `  }`,
+      `}`,
+    ]);
   });
 
   it("読み取れないエントリでも、伏せ字なら env の値を伏せる", () => {
     const lines = previewLines("broken" as ServerName, server(withInvalid, "broken"), { mask: true });
 
-    expect(lines).toContain(`    "TOKEN": "${MASK}"`);
+    expect(lines).toContain(`      "env": { "TOKEN": "${MASK}" }`);
     expect(lines.join("\n")).not.toContain("s3cret");
+  });
+
+  it("どの行をつないでも同じ値の JSON に戻る", () => {
+    const lines = previewLines("docs-search" as ServerName, server(fixture, "docs-search"), { mask: false });
+    const entry = server(fixture, "docs-search");
+    if (entry.status !== "ok") throw new Error("expected a readable entry");
+
+    expect(JSON.parse(lines.join("\n"))).toEqual({
+      mcpServers: { "docs-search": JSON.parse(JSON.stringify(serverToJson(entry.config, entry.unknownKeys))) },
+    });
   });
 
   it("モデルを書き換えない", () => {

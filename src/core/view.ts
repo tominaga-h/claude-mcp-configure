@@ -59,7 +59,13 @@ export function serverSummary(server: ParsedServer): string {
   return [config.command, ...(config.args ?? [])].join(" ");
 }
 
-/** ファイルに書かれる形の `"名前": {…}` を 2 スペースで整形し、行に分ける。 */
+/** 1 行にまとめる配列・オブジェクトの幅の上限（prettier の printWidth にならう）。 */
+const PREVIEW_WIDTH = 60;
+
+/**
+ * ファイルの中での見え方に近づけるため、エントリを `{ "mcpServers": { "名前": {…} } }` に包んで整形し、行に分ける。
+ * エントリの中の配列とオブジェクトは、1 行の形が PREVIEW_WIDTH に収まれば 1 行にする。
+ */
 export function previewLines(
   name: ServerName,
   server: ParsedServer,
@@ -67,7 +73,36 @@ export function previewLines(
 ): string[] {
   const entry = server.status === "ok" ? serverToJson(server.config, server.unknownKeys) : server.raw;
   const value = mask ? maskSecrets(entry) : entry;
-  return `${JSON.stringify(name)}: ${JSON.stringify(value, null, 2)}`.split("\n");
+  return formatJson({ mcpServers: { [name]: value } }, "", 0).split("\n");
+}
+
+/** ルート・mcpServers・エントリ本体の 3 段は、1 行に収まっても開いて書く。 */
+const ALWAYS_EXPANDED_DEPTH = 3;
+
+function formatJson(value: unknown, indent: string, depth: number): string {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  const entries: [string | null, unknown][] = Array.isArray(value)
+    ? value.map((item) => [null, item])
+    : Object.entries(value);
+  if (entries.length === 0) return Array.isArray(value) ? "[]" : "{}";
+  if (depth >= ALWAYS_EXPANDED_DEPTH) {
+    const inline = inlineJson(value);
+    if (inline.length <= PREVIEW_WIDTH) return inline;
+  }
+  const inner = `${indent}  `;
+  const body = entries.map(
+    ([key, item]) => `${inner}${key === null ? "" : `${JSON.stringify(key)}: `}${formatJson(item, inner, depth + 1)}`,
+  );
+  const [open, close] = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
+  return `${open}\n${body.join(",\n")}\n${indent}${close}`;
+}
+
+function inlineJson(value: unknown): string {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(inlineJson).join(", ")}]`;
+  const entries = Object.entries(value);
+  if (entries.length === 0) return "{}";
+  return `{ ${entries.map(([key, item]) => `${JSON.stringify(key)}: ${inlineJson(item)}`).join(", ")} }`;
 }
 
 /** プレビューの色分けの単位。つなぐと元の行に戻る。 */
@@ -76,7 +111,7 @@ export type JsonToken = { kind: "key" | "string" | "literal" | "punctuation"; te
 /** 文字列（直後に `:` があればキー）か、数値・true・false・null。それ以外は記号と空白。 */
 const JSON_TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g;
 
-/** previewLines の 1 行を色分けのために分ける。JSON.stringify の出力なので、文字列が行をまたぐことはない。 */
+/** previewLines の 1 行を色分けのために分ける。文字列は JSON.stringify で書くので、行をまたぐことはない。 */
 export function jsonTokens(line: string): JsonToken[] {
   const tokens: JsonToken[] = [];
   let end = 0;
