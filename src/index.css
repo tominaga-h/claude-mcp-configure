@@ -139,3 +139,10 @@
 .sidebar-surface {
   background-color: color-mix(in oklab, var(--sidebar) var(--sidebar-fill, 0%), transparent);
 }
+
+/* 列の幅をドラッグしているあいだは、文字を選ばず、どこにあってもつまみのカーソルにする */
+.resizing,
+.resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}

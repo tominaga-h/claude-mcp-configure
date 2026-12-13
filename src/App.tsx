@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { clampPaneWidths, DEFAULT_PANE_WIDTHS, type PaneWidths } from "@/core/layout";
+import { clampPaneWidths, type PaneWidths } from "@/core/layout";
 import { readPaneWidths, writePaneWidths } from "@/io/settings";
 import { loadProjects } from "@/state/projects";
 import { useStore } from "@/state/store";
@@ -77,7 +77,6 @@ function usePaneWidths() {
     onCommit: () => {
       dragStart.current = null;
     },
-    onReset: () => setStored((current) => ({ ...current, [pane]: DEFAULT_PANE_WIDTHS[pane] })),
   });
 
   return { widths, handle };
