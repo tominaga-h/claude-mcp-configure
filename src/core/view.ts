@@ -59,8 +59,11 @@ export function serverSummary(server: ParsedServer): string {
   return [config.command, ...(config.args ?? [])].join(" ");
 }
 
-/** 1 行にまとめる配列・オブジェクトの幅の上限（prettier の printWidth にならう）。 */
-const PREVIEW_WIDTH = 60;
+/**
+ * 1 行にまとめる配列・オブジェクトの、字下げとキーを含めた行の幅の上限（prettier の printWidth にならう）。
+ * 既定のウィンドウ幅でプレビューの横に収まる長さにしている。
+ */
+const PREVIEW_WIDTH = 50;
 
 /**
  * ファイルの中での見え方に近づけるため、エントリを `{ "mcpServers": { "名前": {…} } }` に包んで整形し、行に分ける。
@@ -73,13 +76,14 @@ export function previewLines(
 ): string[] {
   const entry = server.status === "ok" ? serverToJson(server.config, server.unknownKeys) : server.raw;
   const value = mask ? maskSecrets(entry) : entry;
-  return formatJson({ mcpServers: { [name]: value } }, "", 0).split("\n");
+  return formatJson({ mcpServers: { [name]: value } }, "", 0, 0).split("\n");
 }
 
 /** ルート・mcpServers・エントリ本体の 3 段は、1 行に収まっても開いて書く。 */
 const ALWAYS_EXPANDED_DEPTH = 3;
 
-function formatJson(value: unknown, indent: string, depth: number): string {
+/** prefix はこの値の前に同じ行へ書かれる文字数。 */
+function formatJson(value: unknown, indent: string, depth: number, prefix: number): string {
   if (typeof value !== "object" || value === null) return JSON.stringify(value);
   const entries: [string | null, unknown][] = Array.isArray(value)
     ? value.map((item) => [null, item])
@@ -87,12 +91,14 @@ function formatJson(value: unknown, indent: string, depth: number): string {
   if (entries.length === 0) return Array.isArray(value) ? "[]" : "{}";
   if (depth >= ALWAYS_EXPANDED_DEPTH) {
     const inline = inlineJson(value);
-    if (inline.length <= PREVIEW_WIDTH) return inline;
+    // 後ろに付くかもしれないカンマの 1 文字も数える
+    if (prefix + inline.length + 1 <= PREVIEW_WIDTH) return inline;
   }
   const inner = `${indent}  `;
-  const body = entries.map(
-    ([key, item]) => `${inner}${key === null ? "" : `${JSON.stringify(key)}: `}${formatJson(item, inner, depth + 1)}`,
-  );
+  const body = entries.map(([key, item]) => {
+    const lead = `${inner}${key === null ? "" : `${JSON.stringify(key)}: `}`;
+    return `${lead}${formatJson(item, inner, depth + 1, lead.length)}`;
+  });
   const [open, close] = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
   return `${open}\n${body.join(",\n")}\n${indent}${close}`;
 }

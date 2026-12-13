@@ -95,7 +95,10 @@ describe("previewLines", () => {
       `      "command": "uvx",`,
       `      "args": ["docs-search-mcp@latest"],`,
       `      "env": { "DOCS_REGION": "${MASK}" },`,
-      `      "SomeTool": { "type": "http", "url": "https://tools.example.com/mcp" }`,
+      `      "SomeTool": {`,
+      `        "type": "http",`,
+      `        "url": "https://tools.example.com/mcp"`,
+      `      }`,
       `    }`,
       `  }`,
       `}`,
@@ -140,11 +143,25 @@ describe("previewLines", () => {
     ]);
   });
 
+  it("1 行にするかは、字下げとキーを含めた行の長さで決める", () => {
+    const servers = userServers(`{"mcpServers": {"s": {
+      "command": "npx",
+      "args": ["-y", "@ex/fs-mcp", "/Users/al"],
+      "a-much-longer-key-name": ["-y", "@example/fs-mcp"]
+    }}}`);
+
+    const lines = previewLines("s" as ServerName, server(servers, "s"), { mask: true });
+
+    expect(lines).toContain(`      "args": ["-y", "@ex/fs-mcp", "/Users/al"],`);
+    expect(lines).toContain(`      "a-much-longer-key-name": [`);
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(50);
+  });
+
   it("伏せ字にしなければ env と headers の値をそのまま出す", () => {
     const github = previewLines("github" as ServerName, server(fixture, "github"), { mask: false });
     const docs = previewLines("docs-search" as ServerName, server(fixture, "docs-search"), { mask: false });
 
-    expect(github).toContain(`      "headers": { "Authorization": "Bearer ghp_FAKE" }`);
+    expect(github).toContain(`        "Authorization": "Bearer ghp_FAKE"`);
     expect(docs).toContain(`      "env": { "DOCS_REGION": "us-east-1" },`);
   });
 
