@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clampPaneWidths, type PaneWidths } from "@/core/layout";
-import { readPaneWidths, writePaneWidths } from "@/io/settings";
+import { sidebarFillPercent, type SidebarTransparency } from "@/core/preferences";
+import { onSidebarTransparencyChanged, readPaneWidths, readSidebarTransparency, writePaneWidths } from "@/io/settings";
 import { loadProjects } from "@/state/projects";
 import { useStore } from "@/state/store";
 import { ConflictDialog } from "@/ui/ConflictDialog";
@@ -9,7 +10,6 @@ import { ResizeHandle } from "@/ui/ResizeHandle";
 import { QuitGuard } from "@/ui/QuitGuard";
 import { ServerDetail } from "@/ui/ServerDetail";
 import { ServerList } from "@/ui/ServerList";
-import { SettingsDialog } from "@/ui/SettingsDialog";
 import { Sidebar } from "@/ui/Sidebar";
 
 export default function App() {
@@ -21,6 +21,7 @@ export default function App() {
   }, [loadClaudeJson]);
 
   const { widths, handle } = usePaneWidths();
+  useSidebarTransparency();
 
   return (
     <div className="flex h-screen text-sm text-foreground">
@@ -46,7 +47,6 @@ export default function App() {
       )}
       <ExternalChangeBanner />
       <ConflictDialog />
-      <SettingsDialog />
       <QuitGuard />
     </div>
   );
@@ -80,4 +80,15 @@ function usePaneWidths() {
   });
 
   return { widths, handle };
+}
+
+/** サイドバーが重ねる色の濃さを index.css の .sidebar-surface に渡す。設定のウィンドウで変えたらすぐ反映する。 */
+function useSidebarTransparency() {
+  useEffect(() => {
+    const apply = (value: SidebarTransparency) =>
+      document.documentElement.style.setProperty("--sidebar-fill", `${sidebarFillPercent(value)}%`);
+    apply(readSidebarTransparency());
+    const unlisten = onSidebarTransparencyChanged(apply);
+    return () => void unlisten.then((stop) => stop());
+  }, []);
 }

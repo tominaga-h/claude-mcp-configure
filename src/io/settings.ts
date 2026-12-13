@@ -1,10 +1,16 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { parsePaneWidths, type PaneWidths } from "@/core/layout";
 import { parseSidebarTransparency, type SidebarTransparency } from "@/core/preferences";
 
-/** アプリのメニューの「設定…」（Cmd+,）が押された。 */
-export function onSettingsRequested(handler: () => void): Promise<UnlistenFn> {
-  return listen("settings-requested", handler);
+/** 設定のウィンドウで透明度を変えたことを、メインのウィンドウに知らせるイベント。 */
+const SIDEBAR_TRANSPARENCY_CHANGED = "sidebar-transparency-changed";
+
+export function emitSidebarTransparencyChanged(value: SidebarTransparency): Promise<void> {
+  return emit(SIDEBAR_TRANSPARENCY_CHANGED, value);
+}
+
+export function onSidebarTransparencyChanged(handler: (value: SidebarTransparency) => void): Promise<UnlistenFn> {
+  return listen<number>(SIDEBAR_TRANSPARENCY_CHANGED, (event) => handler(parseSidebarTransparency(String(event.payload))));
 }
 
 /** 見た目の好みなので、~/.claude.json の差し替えとは関係なく、この Mac のアプリに 1 つだけ持つ。 */

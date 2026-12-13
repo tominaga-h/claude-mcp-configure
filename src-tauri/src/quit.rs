@@ -9,6 +9,9 @@ pub const QUIT_REQUESTED: &str = "quit-requested";
 
 const QUIT_MENU_ID: &str = "quit";
 
+/// tauri.conf.json の最初のウィンドウ。未保存の変更を持つのはこのウィンドウだけ。
+const MAIN_WINDOW: &str = "main";
+
 /// 未保存の変更があるか。フロントが変わるたびに `set_unsaved` で知らせる。
 #[derive(Default)]
 pub struct Unsaved(AtomicBool);
@@ -55,9 +58,10 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
 }
 
-/// ウィンドウの閉じるボタンと Cmd+W。
+/// メインのウィンドウの閉じるボタンと Cmd+W。設定のウィンドウは変更を持たないので、そのまま閉じる。
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event
+        && window.label() == MAIN_WINDOW
         && ask_if_unsaved(window.app_handle())
     {
         api.prevent_close();
