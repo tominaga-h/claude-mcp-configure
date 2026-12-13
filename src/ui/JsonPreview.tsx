@@ -11,12 +11,12 @@ const TOKEN_COLOR: Record<JsonToken["kind"], string> = {
 
 export function JsonPreview({ fileName, lines }: { fileName: string; lines: readonly string[] }) {
   return (
-    <figure className="overflow-hidden rounded-xl bg-[#1c212d] text-zinc-100 dark:ring-1 dark:ring-white/10">
-      <figcaption className="flex items-baseline gap-3 px-4 pt-3 text-xs">
+    <figure className="overflow-hidden rounded-2xl bg-[#1c212d] text-zinc-100 dark:ring-1 dark:ring-white/10">
+      <figcaption className="flex items-baseline gap-3 px-4 pt-3.5 text-[13px]">
         <span className="font-medium">プレビュー</span>
         <span className="text-zinc-400">{fileName}</span>
       </figcaption>
-      <pre className="overflow-x-auto p-4 font-mono text-xs leading-5">
+      <pre className="overflow-x-auto px-4 pt-2 pb-4 font-mono text-[13px] leading-6">
         <code className="grid w-max grid-cols-[auto_1fr] gap-x-3">
           {lines.map((line, index) => (
             <Fragment key={index}>

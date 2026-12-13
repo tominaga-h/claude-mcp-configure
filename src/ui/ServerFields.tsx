@@ -1,18 +1,22 @@
 import { useId, type ReactNode } from "react";
-import { Eye, EyeOff, Minus, Plus, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { changeKind, isRemoteForm, type FormConfig, type KeyValueRow, type ServerForm } from "@/core/form";
 import type { FieldErrors } from "@/core/validate";
 import type { ServerKind } from "@/core/view";
+import { cn } from "@/lib/utils";
 import { FieldError } from "./FieldError";
 import { KeyValueEditor } from "./KeyValueEditor";
+import { FIELD_INPUT, insertAfter, RowButtons } from "./RowButtons";
 
 const KINDS: readonly ServerKind[] = ["stdio", "http", "sse"];
 
-/** サーバー 1 件のフォーム。詳細画面と追加シートで使う。値の変更はすべて onChange に渡す。 */
+/**
+ * サーバー 1 件のフォーム。詳細画面と追加シートで使う。値の変更はすべて onChange に渡す。
+ * 名前は詳細画面では見出しで変えるので、ここには持たない（追加シートは NameField を leading に渡す）。
+ */
 export function ServerFields({
   form,
   errors,
@@ -26,7 +30,7 @@ export function ServerFields({
   revealed: boolean;
   onToggleReveal: () => void;
   onChange: (form: ServerForm) => void;
-  /** 名前の前に並べる行（詳細画面の「有効」など）。 */
+  /** 種類の前に並べる行（詳細画面の「有効」、追加シートの「名前」）。 */
   leading?: ReactNode;
 }) {
   const id = useId();
@@ -34,44 +38,29 @@ export function ServerFields({
   const setConfig = (next: FormConfig) => onChange({ ...form, config: next });
   const secrets = (label: string, rows: readonly KeyValueRow[] | undefined, set: (rows: KeyValueRow[]) => void) => (
     <>
-      <div className="flex h-8 items-center gap-1">
-        <FieldLabel>{label}</FieldLabel>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={onToggleReveal}
-          aria-pressed={revealed}
-          aria-label={revealed ? `${label} の値を隠す` : `${label} の値を表示`}
-        >
-          {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-        </Button>
-      </div>
-      <KeyValueEditor label={label} rows={rows} errors={errors.keys} revealed={revealed} onChange={set} />
+      <FieldLabel>{label}</FieldLabel>
+      <KeyValueEditor
+        label={label}
+        rows={rows}
+        errors={errors.keys}
+        revealed={revealed}
+        onToggleReveal={onToggleReveal}
+        onChange={set}
+      />
     </>
   );
 
   return (
     <>
-      <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3">
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3">
         {leading}
-
-        <FieldLabel htmlFor={`${id}-name`}>名前</FieldLabel>
-        <Field error={errors.name}>
-          <Input
-            id={`${id}-name`}
-            value={form.name}
-            onChange={(event) => onChange({ ...form, name: event.target.value })}
-            aria-invalid={errors.name !== undefined || undefined}
-            className="font-mono"
-          />
-        </Field>
 
         <FieldLabel htmlFor={`${id}-kind`}>種類</FieldLabel>
         <Select
           value={config.type ?? "stdio"}
           onValueChange={(kind) => setConfig(changeKind(config, kind as ServerKind))}
         >
-          <SelectTrigger id={`${id}-kind`} className="w-full">
+          <SelectTrigger id={`${id}-kind`} className="h-[34px]! w-full text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -93,7 +82,7 @@ export function ServerFields({
                 onChange={(event) => setConfig({ ...config, url: event.target.value })}
                 aria-invalid={errors.url !== undefined || undefined}
                 placeholder="https://"
-                className="font-mono"
+                className={FIELD_INPUT}
               />
             </Field>
             {secrets("headers", config.headers, (headers) => setConfig({ ...config, headers }))}
@@ -107,7 +96,7 @@ export function ServerFields({
                 value={config.command}
                 onChange={(event) => setConfig({ ...config, command: event.target.value })}
                 aria-invalid={errors.command !== undefined || undefined}
-                className="font-mono"
+                className={FIELD_INPUT}
               />
             </Field>
             <FieldLabel>args</FieldLabel>
@@ -134,9 +123,36 @@ export function ServerFields({
 
 export function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) {
   return (
-    <Label htmlFor={htmlFor} className="h-8">
+    <Label htmlFor={htmlFor} className="h-[34px] text-[15px] font-normal">
       {children}
     </Label>
+  );
+}
+
+/** 追加シートの「名前」の行。詳細画面では見出しをクリックして名前を変える。 */
+export function NameField({
+  form,
+  errors,
+  onChange,
+}: {
+  form: ServerForm;
+  errors: FieldErrors;
+  onChange: (form: ServerForm) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <FieldLabel htmlFor={`${id}-name`}>名前</FieldLabel>
+      <Field error={errors.name}>
+        <Input
+          id={`${id}-name`}
+          value={form.name}
+          onChange={(event) => onChange({ ...form, name: event.target.value })}
+          aria-invalid={errors.name !== undefined || undefined}
+          className={FIELD_INPUT}
+        />
+      </Field>
+    </>
   );
 }
 
@@ -150,30 +166,26 @@ function Field({ error, children }: { error: string | undefined; children: React
 }
 
 function ArgsEditor({ args, onChange }: { args: readonly string[]; onChange: (args: string[]) => void }) {
+  if (args.length === 0)
+    return <RowButtons onInsert={() => onChange([""])} insertLabel="args を追加" />;
   return (
     <div className="flex flex-col gap-2">
       {args.map((arg, index) => (
-        <div key={index} className="flex gap-2">
+        <div key={index} className="flex items-center gap-2">
           <Input
             value={arg}
             onChange={(event) => onChange(args.map((current, i) => (i === index ? event.target.value : current)))}
             aria-label={`args ${index + 1}`}
-            className="flex-1 font-mono"
+            className={cn(FIELD_INPUT, "flex-1")}
           />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onChange(args.filter((_, i) => i !== index))}
-            aria-label={`args の ${index + 1} 行目を消す`}
-          >
-            <Minus aria-hidden />
-          </Button>
+          <RowButtons
+            onInsert={() => onChange(insertAfter(args, index, ""))}
+            onRemove={() => onChange(args.filter((_, i) => i !== index))}
+            insertLabel={`args の ${index + 1} 行目の後に追加`}
+            removeLabel={`args の ${index + 1} 行目を消す`}
+          />
         </div>
       ))}
-      <Button variant="outline" size="sm" className="self-start" onClick={() => onChange([...args, ""])}>
-        <Plus aria-hidden />
-        args を追加
-      </Button>
     </div>
   );
 }

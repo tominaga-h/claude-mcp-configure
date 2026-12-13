@@ -34,7 +34,7 @@ import { serverKind, serverSummary } from "@/core/view";
 import { fileLabel, mcpJsonBlocked, scopeLocations, serversAt, useStore, type State } from "@/state/store";
 import { FieldError } from "./FieldError";
 import { SecretWarning } from "./SecretWarning";
-import { ServerFields } from "./ServerFields";
+import { NameField, ServerFields } from "./ServerFields";
 
 /**
  * 「＋ 追加」のシート（F-10, F-11）。グローバルを選んでいるあいだは、保存先はグローバルに決まっている。
@@ -164,6 +164,7 @@ function FormTab({ destination, onAdded }: { destination: LocationKey; onAdded: 
         revealed={revealed}
         onToggleReveal={() => setRevealed(!revealed)}
         onChange={setForm}
+        leading={<NameField form={form} errors={submitted ? errors : {}} onChange={setForm} />}
       />
       <SecretWarning secrets={secrets} />
       <Footer>

@@ -1,9 +1,7 @@
-import { useMemo } from "react";
-import { CircleAlert, Info, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { CircleAlert, Info } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { fromForm, toForm, type ServerForm } from "@/core/form";
 import { isStashKey, locationOf, refKey, type ServerRef } from "@/core/location";
@@ -13,6 +11,7 @@ import { fileOfKey } from "@/core/save";
 import { literalSecrets } from "@/core/secrets";
 import { validateServer } from "@/core/validate";
 import { previewLines, scopeLabel } from "@/core/view";
+import { cn } from "@/lib/utils";
 import {
   fileLabel,
   isDisabled,
@@ -28,7 +27,7 @@ import {
   useStore,
 } from "@/state/store";
 import { CubeIcon } from "./CubeIcon";
-import { DeleteServerContent } from "./DeleteServerDialog";
+import { FieldError } from "./FieldError";
 import { JsonPreview } from "./JsonPreview";
 import { useNameRequest } from "./NameConflictDialog";
 import { SecretWarning } from "./SecretWarning";
@@ -44,9 +43,9 @@ export function ServerDetail() {
   const server = ref === null ? undefined : servers.get(ref.name);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-background">
+    <main className="flex min-w-0 flex-1 flex-col border-l border-foreground/10">
       <Toolbar />
-      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-background px-5 py-6">
         {ref === null || server === undefined ? (
           <p className="py-6 text-center text-muted-foreground">
             {scopeIsEmpty ? "サーバーがありません" : "サーバーを選んでください"}
@@ -85,21 +84,22 @@ function Detail({ serverRef, server, servers }: { serverRef: ServerRef; server: 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <header className="flex items-center gap-4">
-        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-muted">
-          <CubeIcon className="size-10 text-zinc-700 dark:text-zinc-300" />
+        <div className="flex size-[76px] shrink-0 items-center justify-center rounded-[18px] bg-muted ring-1 ring-foreground/5">
+          <CubeIcon className="size-12 text-slate-600 dark:text-slate-300" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <h1 className="max-w-full truncate text-2xl font-bold">{form?.name || name}</h1>
+          <ServerTitle serverRef={serverRef} form={form} error={errors.name} />
           <div className="flex gap-1">
-            <Badge className="h-6 bg-primary/10 px-2.5 text-[13px] text-primary">{scopeLabel(locationOf(location))}</Badge>
+            <Badge className="h-7 rounded-lg bg-primary/12 px-2.5 text-[15px] font-medium text-primary dark:bg-primary/25">
+              {scopeLabel(locationOf(location))}
+            </Badge>
             {disabled && (
-              <Badge variant="outline" className="h-6 px-2.5 text-[13px]">
+              <Badge variant="outline" className="h-7 rounded-lg px-2.5 text-[15px]">
                 無効
               </Badge>
             )}
           </div>
         </div>
-        <DeleteServerButton serverRef={serverRef} />
       </header>
       {form ? (
         <ServerFields
@@ -145,9 +145,10 @@ function EnabledSwitch({ serverRef, server, disabled }: { serverRef: ServerRef; 
   return (
     <>
       <FieldLabel htmlFor="server-enabled">有効</FieldLabel>
-      <div className="flex min-h-8 flex-col items-start justify-center gap-1">
+      <div className="flex min-h-[34px] flex-col items-start justify-center gap-1">
         <Switch
           id="server-enabled"
+          size="lg"
           checked={!disabled}
           disabled={blocked !== null}
           onCheckedChange={toggle}
@@ -182,8 +183,8 @@ function OverrideNotice({ serverRef }: { serverRef: ServerRef }) {
       : `${abbreviateHome(location.project, home)} の ${location.scope === "local" ? "local スコープ" : "project スコープ（.mcp.json）"}`;
 
   return (
-    <div role="note" className="flex gap-2 text-sm text-muted-foreground">
-      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+    <div role="note" className="flex gap-2 text-[15px] text-muted-foreground">
+      <Info className="mt-0.5 size-[18px] shrink-0 text-primary" aria-hidden />
       {overriders.length === 1 ? (
         <p>{where(overriders[0])}で上書きされています</p>
       ) : (
@@ -202,17 +203,77 @@ function OverrideNotice({ serverRef }: { serverRef: ServerRef }) {
   );
 }
 
-/** 確認のあと下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
-function DeleteServerButton({ serverRef }: { serverRef: ServerRef }) {
+/**
+ * 見出しの名前。クリックすると入力欄になり、Enter か欄の外に出ると確定、Esc で取り消す。
+ * 確定は名前の欄があったときと同じく editServer に渡し、入力チェック（空・重複）の結果は見出しの下に出す。
+ */
+function ServerTitle({
+  serverRef,
+  form,
+  error,
+}: {
+  serverRef: ServerRef;
+  form: ServerForm | undefined;
+  error: string | undefined;
+}) {
+  const editServer = useStore((state) => state.editServer);
+  const [draft, setDraft] = useState<string | null>(null);
+  // Enter のあとの blur や、Esc のあとの blur で二度確定しないよう、編集中かどうかを同期的に持つ
+  const editing = useRef(false);
+  const title = "max-w-full text-[28px] leading-9 font-bold";
+
+  if (form === undefined) return <h1 className={cn(title, "truncate")}>{serverRef.name}</h1>;
+
+  const start = () => {
+    editing.current = true;
+    setDraft(form.name);
+  };
+  const finish = (commit: boolean) => {
+    if (!editing.current) return;
+    editing.current = false;
+    setDraft(null);
+    if (commit && draft !== null && draft !== form.name) editServer(serverRef, { ...form, name: draft });
+  };
+
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`${serverRef.name} を削除`}>
-          <Trash2 aria-hidden />
-        </Button>
-      </AlertDialogTrigger>
-      <DeleteServerContent serverRef={serverRef} />
-    </AlertDialog>
+    <div className="flex w-full min-w-0 flex-col gap-1">
+      {draft === null ? (
+        <h1 className={title}>
+          <button
+            type="button"
+            onClick={start}
+            title="クリックして名前を変える"
+            className="-mx-1 block max-w-full cursor-text truncate rounded-md px-1 text-left hover:bg-foreground/5"
+          >
+            {form.name || serverRef.name}
+          </button>
+        </h1>
+      ) : (
+        <input
+          // 見出しをクリックした直後に入力できるようにする
+          autoFocus
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => finish(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") finish(true);
+            else if (event.key === "Escape") {
+              event.preventDefault();
+              finish(false);
+            }
+          }}
+          onFocus={(event) => event.target.select()}
+          aria-label="名前"
+          aria-invalid={error !== undefined || undefined}
+          spellCheck={false}
+          className={cn(
+            title,
+            "-mx-1 w-full min-w-0 rounded-md bg-muted px-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
+        />
+      )}
+      <FieldError message={error} />
+    </div>
   );
 }
 
