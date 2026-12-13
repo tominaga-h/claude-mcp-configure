@@ -1,17 +1,28 @@
 import type { ProjectPath } from "@/core/model";
-import { directoryExists, readMcpJson, readRegisteredProjects, readStash, writeRegisteredProjects } from "@/io/fs";
+import {
+  directoryExists,
+  readDesktopConfig,
+  readMcpJson,
+  readRegisteredProjects,
+  readStash,
+  writeRegisteredProjects,
+} from "@/io/fs";
 import { readHiddenProjects, writeHiddenProjects } from "@/io/settings";
 import { save } from "./save";
 import { draftStatus, projectList, useStore } from "./store";
 
 /**
- * 登録したプロジェクトと退避先（disabled.json）を読み、サイドバーの各プロジェクトの `.mcp.json` と
- * ディレクトリの有無を読む（F-2）。
+ * 登録したプロジェクトと退避先（disabled.json）と Claude Desktop の設定を読み、サイドバーの各プロジェクトの
+ * `.mcp.json` とディレクトリの有無を読む（F-2）。
  */
 export async function loadProjects(): Promise<void> {
-  const [registered, stash] = await Promise.all([readRegisteredProjects(), readStash()]);
   const { load } = useStore.getState();
-  useStore.setState({ registered, stash, hidden: load.status === "ready" ? readHiddenProjects(load.path) : [] });
+  const [registered, stash, desktop] = await Promise.all([
+    readRegisteredProjects(),
+    readStash(),
+    load.status === "ready" ? readDesktopConfig(load.desktopPath) : undefined,
+  ]);
+  useStore.setState({ registered, stash, desktop, hidden: load.status === "ready" ? readHiddenProjects(load.path) : [] });
   await loadNewProjects();
 }
 

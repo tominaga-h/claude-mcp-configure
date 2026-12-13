@@ -34,7 +34,7 @@ function transfer(ref: ServerRef, to: LocationKey, keep: boolean, as: string = r
 function plannedEdits() {
   const { changes, toggles } = draftStatus(useStore.getState());
   return groupByFile(changes, toggles).map(({ file, changes }) => ({
-    file: file.kind === "claude-json" ? "claude-json" : file.project,
+    file: file.kind === "mcp-json" ? file.project : file.kind,
     edits: changes.flatMap(({ edits }) => edits),
   }));
 }

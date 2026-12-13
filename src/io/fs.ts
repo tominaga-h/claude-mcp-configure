@@ -22,6 +22,18 @@ export async function readMcpJson(project: ProjectPath): Promise<McpJsonFile> {
   }
 }
 
+/**
+ * Claude Desktop の設定ファイルを読む。`.mcp.json` と同じくトップレベルの mcpServers を持ち、無ければ absent
+ * （Claude Desktop を入れていないなど。保存すると作る）。
+ */
+export async function readDesktopConfig(path: string): Promise<McpJsonFile> {
+  try {
+    return toMcpJsonFile(await readOptionalTextFile(path));
+  } catch (error) {
+    return { status: "unreadable", message: readErrorMessage(error) };
+  }
+}
+
 /** ディレクトリがあるか。確かめる許可が無い場所なら undefined（無いと決めつけて警告を出さないため）。 */
 export async function directoryExists(path: string): Promise<boolean | undefined> {
   try {

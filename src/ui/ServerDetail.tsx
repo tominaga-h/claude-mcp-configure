@@ -178,8 +178,8 @@ function OverrideNotice({ serverRef }: { serverRef: ServerRef }) {
   if (overriders.length === 0) return null;
   // 上書きするのは local か project だけ（user はいちばん弱い）
   const where = (location: ServerLocation) =>
-    location.scope === "user"
-      ? "グローバル"
+    location.scope === "user" || location.scope === "desktop"
+      ? scopeLabel(location)
       : `${abbreviateHome(location.project, home)} の ${location.scope === "local" ? "local スコープ" : "project スコープ（.mcp.json）"}`;
 
   return (

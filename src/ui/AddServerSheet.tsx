@@ -123,6 +123,8 @@ function destinationDescription(state: State, destination: LocationKey): string 
   switch (location.scope) {
     case "user":
       return `保存先: グローバル（${file} の mcpServers）。`;
+    case "desktop":
+      return `保存先: Claude Desktop の ${file} の mcpServers。Claude Desktop を再起動すると反映されます。`;
     case "local":
       return `保存先: ${file} の ${abbreviateHome(location.project, state.load.home)} の mcpServers（自分だけ）。`;
     case "project":

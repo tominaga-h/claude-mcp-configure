@@ -7,7 +7,7 @@ import { locationOf, refKey, sameRef, type ServerRef } from "@/core/location";
 import type { ParsedServer } from "@/core/model";
 import { matchesQuery, scopeLabel, serverKind, serverSummary } from "@/core/view";
 import { cn } from "@/lib/utils";
-import { draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "@/state/store";
+import { desktopBlocked, draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "@/state/store";
 import { AddServerSheet } from "./AddServerSheet";
 import { CubeIcon } from "./CubeIcon";
 import { ServerContextMenu, useServerActions, type ServerActions } from "./ServerContextMenu";
@@ -21,6 +21,9 @@ export function ServerList({ width }: { width: number }) {
     [servers, query],
   );
   const project = useStore((state) => (state.selection.kind === "project" ? state.selection.project : null));
+  const desktop = useStore((state) => state.selection.kind === "desktop");
+  // Claude Desktop の設定を読めていなければ、書くと壊しうるので足させない
+  const addBlocked = useStore((state) => (state.selection.kind === "desktop" ? desktopBlocked(state) : null));
   const [adding, setAdding] = useState(false);
   const [dialogs, actions] = useServerActions();
 
@@ -44,7 +47,13 @@ export function ServerList({ width }: { width: number }) {
             className="h-9 border-transparent bg-foreground/[0.06] pl-9 md:text-[15px] dark:bg-foreground/10"
           />
         </div>
-        <Button variant="outline" className="h-9 px-3 text-[15px]" onClick={() => setAdding(true)}>
+        <Button
+          variant="outline"
+          className="h-9 px-3 text-[15px]"
+          disabled={addBlocked !== null}
+          title={addBlocked === null ? undefined : `claude_desktop_config.json に追加できません: ${addBlocked}`}
+          onClick={() => setAdding(true)}
+        >
           <Plus aria-hidden />
           追加
         </Button>
@@ -52,6 +61,7 @@ export function ServerList({ width }: { width: number }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto bg-background/85 px-2.5 pt-2.5 pb-3">
         {project !== null && <McpJsonNotice />}
+        {desktop && <DesktopNotice />}
         {visible.length === 0 ? (
           <p className="px-3 py-6 text-center text-muted-foreground">
             {servers.length === 0 ? "サーバーがありません" : "一致するサーバーがありません"}
@@ -86,6 +96,26 @@ function McpJsonNotice() {
     <div role="alert" className="mb-2 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
       <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <p className="min-w-0 break-all">.mcp.json を読み込めませんでした: {file.message}</p>
+    </div>
+  );
+}
+
+/** Claude Desktop の設定を読み込んでいる途中・読めなかった・まだ無いときの知らせ。 */
+function DesktopNotice() {
+  const file = useStore((state) => state.desktop);
+  if (file === undefined) return <p className="px-3 pb-2 text-xs text-muted-foreground">claude_desktop_config.json を読み込み中…</p>;
+  if (file.status === "absent") {
+    return (
+      <p className="px-3 pb-2 text-xs text-muted-foreground">
+        claude_desktop_config.json がありません。Claude Desktop を入れて一度起動すると作られます。
+      </p>
+    );
+  }
+  if (file.status !== "unreadable") return null;
+  return (
+    <div role="alert" className="mb-2 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <p className="min-w-0 break-all">claude_desktop_config.json を読み込めませんでした: {file.message}</p>
     </div>
   );
 }

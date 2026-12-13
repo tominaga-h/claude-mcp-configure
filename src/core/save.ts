@@ -17,17 +17,30 @@ import { applyJsonEdits, type JsonEdit } from "./patch";
 import { mcpJsonPath, sameDirectory } from "./projects";
 import { parseErrorMessage } from "./view";
 
+/** Claude Desktop の設定ファイルの名前。 */
+export const DESKTOP_CONFIG_LABEL = "claude_desktop_config.json";
+
 /** 無い `.mcp.json` に書くときの元のテキスト。サーバーを足すと `{"mcpServers": {…}}` と末尾の改行になる（S-11）。 */
 export const EMPTY_MCP_JSON = "{}\n";
 
-/** 設定ファイル。user と local は `~/.claude.json`、project はそのプロジェクトの `.mcp.json`。 */
-export type ConfigFile = { kind: "claude-json" } | { kind: "mcp-json"; project: ProjectPath };
+/**
+ * 設定ファイル。user と local は `~/.claude.json`、project はそのプロジェクトの `.mcp.json`、
+ * desktop は Claude Desktop の `claude_desktop_config.json`。
+ */
+export type ConfigFile = { kind: "claude-json" } | { kind: "mcp-json"; project: ProjectPath } | { kind: "desktop-json" };
 
 /** 保存で書くファイル。設定ファイルと、無効にした user / local のサーバーの退避先（`disabled.json`、F-40）。 */
 export type SaveFile = ConfigFile | { kind: "stash" };
 
 export function fileOf(location: ServerLocation): ConfigFile {
-  return location.scope === "project" ? { kind: "mcp-json", project: location.project } : { kind: "claude-json" };
+  switch (location.scope) {
+    case "project":
+      return { kind: "mcp-json", project: location.project };
+    case "desktop":
+      return { kind: "desktop-json" };
+    default:
+      return { kind: "claude-json" };
+  }
 }
 
 /** 場所のキーのサーバーを書くファイル。 */
@@ -36,6 +49,7 @@ export function fileOfKey(key: LocationKey): SaveFile {
 }
 
 export function sameFile(a: SaveFile, b: SaveFile): boolean {
+  // kind が同じなら同じファイル。`.mcp.json` だけはプロジェクトごとに分かれる
   return a.kind === "mcp-json" ? b.kind === "mcp-json" && a.project === b.project : a.kind === b.kind;
 }
 
@@ -164,14 +178,17 @@ function refAt(location: ServerLocation, path: JsonPath): ServerRef {
  * 読めれば、場所ごとのサーバーを取り出す関数を返す。
  */
 function readServers(file: ConfigFile, text: string, which: string): (location: ServerLocation) => ServerMap {
-  if (file.kind === "mcp-json") {
+  if (file.kind !== "claude-json") {
+    // claude_desktop_config.json も `.mcp.json` と同じく、トップレベルの mcpServers にサーバーを持つ
     const parsed = parseMcpJson(text);
-    if (!parsed.ok) throw unreadable(which, mcpJsonPath(file.project), parsed.error);
+    const name = file.kind === "mcp-json" ? mcpJsonPath(file.project) : DESKTOP_CONFIG_LABEL;
+    if (!parsed.ok) throw unreadable(which, name, parsed.error);
     return () => parsed.value.servers;
   }
   const parsed = parseClaudeJson(text);
   if (!parsed.ok) throw unreadable(which, "~/.claude.json", parsed.error);
-  return (location) => (location.scope === "project" ? new Map() : claudeJsonServers(parsed.value, location));
+  return (location) =>
+    location.scope === "user" || location.scope === "local" ? claudeJsonServers(parsed.value, location) : new Map();
 }
 
 function unreadable(which: string, fileName: string, error: Parameters<typeof parseErrorMessage>[0]): Error {
@@ -179,5 +196,6 @@ function unreadable(which: string, fileName: string, error: Parameters<typeof pa
 }
 
 function order(file: ConfigFile): string {
-  return file.kind === "claude-json" ? "" : file.project;
+  // ~/.claude.json、claude_desktop_config.json、`.mcp.json`（"/" で始まるパス）の順
+  return file.kind === "claude-json" ? "" : file.kind === "desktop-json" ? " " : file.project;
 }

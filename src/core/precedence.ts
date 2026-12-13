@@ -46,10 +46,13 @@ export function overriddenBy(
 function overrides(by: ServerLocation, target: ServerLocation): boolean {
   switch (target.scope) {
     case "user":
-      return by.scope !== "user";
+      return by.scope === "local" || by.scope === "project";
     case "project":
       return by.scope === "local" && sameDirectory(by.project, target.project);
     case "local":
+      return false;
+    // Claude Desktop は Claude Code とは別のアプリなので、上書きの関係が無い
+    case "desktop":
       return false;
   }
 }

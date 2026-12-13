@@ -42,3 +42,5 @@ function memoryStorage(): Storage {
     setItem: (key, value) => void items.set(key, String(value)),
   };
 }
+
+export const MOCK_DESKTOP_CONFIG = `${MOCK_HOME}/Library/Application Support/Claude/claude_desktop_config.json`;

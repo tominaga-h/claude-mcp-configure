@@ -1,28 +1,28 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Globe, Plus } from "lucide-react";
+import { Globe, Monitor, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { abbreviateHome, type SidebarProject } from "@/core/projects";
 import { cn } from "@/lib/utils";
 import { hideProject } from "@/state/projects";
-import { draftStatus, projectList, projectServerCount, scopeLocations, serversAt, useStore } from "@/state/store";
+import {
+  draftStatus,
+  projectList,
+  projectServerCount,
+  scopeLocations,
+  serversAt,
+  useStore,
+  type Selection,
+} from "@/state/store";
 import { FolderIcon } from "./FolderIcon";
 import { RegisterProjectDialog } from "./RegisterProjectDialog";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
 
 const GLOBAL = { kind: "global" } as const;
+const DESKTOP = { kind: "desktop" } as const;
 
 export function Sidebar({ width }: { width: number }) {
   const ready = useStore((state) => state.load.status === "ready");
-  const global = useStore((state) => state.selection.kind === "global");
-  const selectScope = useStore((state) => state.selectScope);
-  const globalCount = useStore((state) =>
-    state.load.status === "ready" ? scopeLocations(GLOBAL).reduce((sum, key) => sum + serversAt(state, key).size, 0) : null,
-  );
-  const unsaved = useStore((state) => {
-    const { unsavedLocations } = draftStatus(state);
-    return scopeLocations(GLOBAL).some((key) => unsavedLocations.has(key));
-  });
   const projects = useStore(projectList);
   const [registering, setRegistering] = useState(false);
 
@@ -31,16 +31,19 @@ export function Sidebar({ width }: { width: number }) {
     <aside data-tauri-drag-region className="sidebar-surface flex shrink-0 flex-col" style={{ width }}>
       <div data-tauri-drag-region className="mx-4 h-14 shrink-0 border-b border-foreground/10" />
       <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col gap-4 px-4 pt-5 pb-3">
-        <SidebarItem
-          className="h-12"
-          icon={<Globe className="size-[30px] text-primary" strokeWidth={1.6} aria-hidden />}
-          selected={global}
-          onSelect={() => selectScope({ kind: "global" })}
-          unsaved={unsaved}
-          count={globalCount}
-        >
-          <span className="flex-1 font-medium">グローバル</span>
-        </SidebarItem>
+        <div className="flex flex-col gap-0.5">
+          <FixedScopeItem
+            selection={GLOBAL}
+            icon={<Globe className="size-[30px] text-primary" strokeWidth={1.6} aria-hidden />}
+            label="グローバル"
+          />
+          <FixedScopeItem
+            selection={DESKTOP}
+            icon={<Monitor className="size-[30px] text-primary" strokeWidth={1.6} aria-hidden />}
+            label="デスクトップ"
+            title="Claude Desktop の claude_desktop_config.json"
+          />
+        </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1">
           <div className="flex items-center justify-between pl-3 text-[13px] font-medium text-muted-foreground">
             <span>プロジェクト</span>
@@ -66,6 +69,45 @@ export function Sidebar({ width }: { width: number }) {
       </div>
       <RegisterProjectDialog open={registering} onOpenChange={setRegistering} />
     </aside>
+  );
+}
+
+/** グローバルとデスクトップの行。どちらもサイドバーに固定で出る。 */
+function FixedScopeItem({
+  selection,
+  icon,
+  label,
+  title,
+}: {
+  selection: Exclude<Selection, { kind: "project" }>;
+  icon: ReactNode;
+  label: string;
+  title?: string;
+}) {
+  const selected = useStore((state) => state.selection.kind === selection.kind);
+  const selectScope = useStore((state) => state.selectScope);
+  const count = useStore((state) =>
+    state.load.status === "ready"
+      ? scopeLocations(selection).reduce((sum, key) => sum + serversAt(state, key).size, 0)
+      : null,
+  );
+  const unsaved = useStore((state) => {
+    const { unsavedLocations } = draftStatus(state);
+    return scopeLocations(selection).some((key) => unsavedLocations.has(key));
+  });
+
+  return (
+    <SidebarItem
+      className="h-12"
+      icon={icon}
+      selected={selected}
+      onSelect={() => selectScope(selection)}
+      unsaved={unsaved}
+      count={count}
+      title={title}
+    >
+      <span className="flex-1 font-medium">{label}</span>
+    </SidebarItem>
   );
 }
 

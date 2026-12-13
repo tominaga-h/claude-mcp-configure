@@ -10,6 +10,8 @@ import mcpJson from "../../tests/fixtures/mcp.json?raw";
 const HOME = "/Users/alice";
 const CLAUDE_JSON_PATH = `${HOME}/.claude.json`;
 const APP_DATA = "/mock/app-data";
+const DESKTOP_DIR = `${HOME}/Library/Application Support/Claude`;
+const DESKTOP_CONFIG_PATH = `${DESKTOP_DIR}/claude_desktop_config.json`;
 /** @tauri-apps/api/path の BaseDirectory。 */
 const HOME_DIRECTORY = 21;
 
@@ -23,6 +25,7 @@ const HOME_DIRECTORY = 21;
  * - /opt/work/tool: 登録したホームの外のパス。.mcp.json は読み取りが許可されていない
  * - mcp-only: .mcp.json だけがあり、~/.claude.json にも登録にも無いので、サイドバーに出ない
  * - empty-mcp: local の mcpServers が空なので、サイドバーに出ない（フィクスチャのまま）
+ * - claude_desktop_config.json: Claude Desktop の設定。filesystem と github を持ち、MCP でない preferences もある
  * - disabled.json: グローバルの archive-search（有効に戻すと docs-search の後ろに入る）と、my-app の local の db
  *   （local に同じ名前の db があるので、有効に戻すと名前の重なりのダイアログが出る）を無効にして退避している
  */
@@ -87,6 +90,24 @@ const STASH_JSON = serializeStash([
   },
 ]);
 
+const DESKTOP_CONFIG_JSON = `{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${HOME}/Desktop"]
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_desktop_example" }
+    }
+  },
+  "preferences": {
+    "menuBarEnabled": true
+  }
+}
+`;
+
 const MCP_ONLY_JSON = `{
   "mcpServers": {
     "only-here": { "command": "only-here-mcp" }
@@ -121,6 +142,7 @@ type Invoke = (cmd: string, args?: unknown, options?: { headers?: Record<string,
 export function installBrowserMock(): void {
   const files = new Map<string, Uint8Array<ArrayBuffer>>([
     [CLAUDE_JSON_PATH, encode(MOCK_CLAUDE_JSON)],
+    [DESKTOP_CONFIG_PATH, encode(DESKTOP_CONFIG_JSON)],
     [`${MY_APP}/.mcp.json`, encode(MY_APP_MCP_JSON)],
     [`${SHARED_LIB}/.mcp.json`, encode(SHARED_LIB_MCP_JSON)],
     [`${MCP_ONLY}/.mcp.json`, encode(MCP_ONLY_JSON)],
@@ -141,6 +163,7 @@ export function installBrowserMock(): void {
     "/opt/work",
     OUTSIDE_HOME,
     APP_DATA,
+    DESKTOP_DIR,
   ]);
   let unsaved = false;
 
@@ -169,9 +192,11 @@ export function installBrowserMock(): void {
           return CLAUDE_JSON_PATH;
         case "app_data_path":
           return APP_DATA;
+        case "desktop_config_path":
+          return DESKTOP_CONFIG_PATH;
         case "atomic_write": {
           const path = String(args.path);
-          if (path !== CLAUDE_JSON_PATH && !path.endsWith("/.mcp.json")) {
+          if (path !== CLAUDE_JSON_PATH && path !== DESKTOP_CONFIG_PATH && !path.endsWith("/.mcp.json")) {
             throw new Error(`このパスには書き込めません: ${path}`);
           }
           if (!dirs.has(parent(path))) throw new Error(`${path} に書き込めませんでした: No such file or directory`);
@@ -260,7 +285,8 @@ export function installBrowserMock(): void {
  * Tauri は `**` が `.` で始まる名前に当たらないので、ホームの下でも `.` で始まるフォルダーの中は読めない。
  */
 function allowed(path: string): string {
-  if (path === CLAUDE_JSON_PATH || path === APP_DATA || path.startsWith(`${APP_DATA}/`)) return path;
+  if (path === CLAUDE_JSON_PATH || path === DESKTOP_CONFIG_PATH) return path;
+  if (path === APP_DATA || path.startsWith(`${APP_DATA}/`)) return path;
   const parts = path.startsWith(`${HOME}/`) ? path.slice(HOME.length + 1).split("/") : null;
   const hidden = parts?.some((part, i) => part.startsWith(".") && !(i === parts.length - 1 && part === ".mcp.json"));
   if (parts && !hidden) return path;

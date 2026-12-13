@@ -36,7 +36,9 @@ function active(claude: object, mcp: Record<string, object> = {}) {
   const serversAt = (location: ServerLocation): ServerMap =>
     location.scope === "project"
       ? (mcpServers.get(location.project) ?? new Map())
-      : claudeJsonServers(model, location);
+      : location.scope === "desktop"
+        ? new Map()
+        : claudeJsonServers(model, location);
   return activeServers(
     (project) => disabledMcpjsonServers(model, project),
     [...model.projects.keys(), ...mcpServers.keys()] as ProjectPath[],

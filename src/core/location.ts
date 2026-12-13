@@ -1,4 +1,12 @@
-import type { ClaudeJsonLocation, ClaudeJsonModel, ProjectPath, ServerLocation, ServerMap, ServerName } from "./model";
+import type {
+  ClaudeJsonLocation,
+  ClaudeJsonModel,
+  ProjectPath,
+  ServerLocation,
+  ServerMap,
+  ServerName,
+  StashableLocation,
+} from "./model";
 
 /** ファイルのトップからのキーの並び。どのファイルかは ServerLocation の scope で決まる。 */
 export type JsonPath = readonly string[];
@@ -7,6 +15,7 @@ export function serverPath(location: ServerLocation, name: ServerName): JsonPath
   switch (location.scope) {
     case "user":
     case "project":
+    case "desktop":
       return ["mcpServers", name];
     case "local":
       return ["projects", location.project, "mcpServers", name];
@@ -26,11 +35,13 @@ export type LocationKey = string & { readonly __brand: "LocationKey" };
 const STASH = "disabled:";
 
 export function locationKey(location: ServerLocation): LocationKey {
-  return (location.scope === "user" ? "user" : `${location.scope}:${location.project}`) as LocationKey;
+  return (
+    location.scope === "user" || location.scope === "desktop" ? location.scope : `${location.scope}:${location.project}`
+  ) as LocationKey;
 }
 
 /** location のサーバーを無効にしたときの退避先のキー。 */
-export function stashKey(location: ClaudeJsonLocation): LocationKey {
+export function stashKey(location: StashableLocation): LocationKey {
   return `${STASH}${locationKey(location)}` as LocationKey;
 }
 
@@ -43,6 +54,7 @@ export function isStashKey(key: LocationKey): boolean {
 export function locationOf(key: LocationKey): ServerLocation {
   const live = isStashKey(key) ? key.slice(STASH.length) : key;
   if (live === "user") return { scope: "user" };
+  if (live === "desktop") return { scope: "desktop" };
   const colon = live.indexOf(":");
   return { scope: live.slice(0, colon) as "local" | "project", project: live.slice(colon + 1) as ProjectPath };
 }
@@ -53,6 +65,7 @@ export function liveKey(key: LocationKey): LocationKey {
 }
 
 export const USER: LocationKey = locationKey({ scope: "user" });
+export const DESKTOP: LocationKey = locationKey({ scope: "desktop" });
 
 /** どの場所の、どの名前のサーバーか。名前は場所の中でだけ一意。 */
 export type ServerRef = { location: LocationKey; name: ServerName };

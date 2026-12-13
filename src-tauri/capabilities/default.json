@@ -19,6 +19,7 @@
       "identifier": "fs:allow-exists",
       "allow": [
         { "path": "$HOME/.claude.json" },
+        { "path": "$CONFIG/Claude/claude_desktop_config.json" },
         { "path": "$HOME/**" },
         { "path": "$HOME/**/.mcp.json" },
         { "path": "$APPDATA/**" }
@@ -28,6 +29,7 @@
       "identifier": "fs:allow-read-text-file",
       "allow": [
         { "path": "$HOME/.claude.json" },
+        { "path": "$CONFIG/Claude/claude_desktop_config.json" },
         { "path": "$HOME/**/.mcp.json" },
         { "path": "$APPDATA/**" }
       ]
@@ -36,6 +38,7 @@
       "identifier": "fs:allow-read-file",
       "allow": [
         { "path": "$HOME/.claude.json" },
+        { "path": "$CONFIG/Claude/claude_desktop_config.json" },
         { "path": "$HOME/**/.mcp.json" },
         { "path": "$APPDATA/disabled.json" }
       ]
@@ -75,6 +78,7 @@
       "identifier": "fs:allow-watch",
       "allow": [
         { "path": "$HOME/.claude.json" },
+        { "path": "$CONFIG/Claude/claude_desktop_config.json" },
         { "path": "$HOME/**/.mcp.json" }
       ]
     },

@@ -13,6 +13,7 @@ import {
   refKey,
   sameRef,
   stashKey,
+  DESKTOP,
   USER,
   type LocationKey,
   type ServerRef,
@@ -38,6 +39,7 @@ import {
   type SidebarProject,
 } from "@/core/projects";
 import {
+  DESKTOP_CONFIG_LABEL,
   fileOf,
   fileOfKey,
   sameFile,
@@ -49,18 +51,19 @@ import {
 import { predecessor, putServer, withoutServer } from "@/core/transfer";
 import { hasErrors, validateServer } from "@/core/validate";
 import { matchesQuery, parseErrorMessage } from "@/core/view";
-import { claudeJsonPath } from "@/io/paths";
+import { claudeJsonPath, desktopConfigPath } from "@/io/paths";
 
 /**
  * ready の text と model は最後に読み込んだ（または保存した）ときのファイルで、下書きの比べ元になる。
  * home はホームディレクトリで、パスを `~` で見せるのと、入力された `~` を展開するのに使う。
+ * desktopPath は Claude Desktop の設定ファイル（claude_desktop_config.json）のパス。
  */
 export type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; path: string; home: string; text: string; model: ClaudeJsonModel };
+  | { status: "ready"; path: string; desktopPath: string; home: string; text: string; model: ClaudeJsonModel };
 
-export type Selection = { kind: "global" } | { kind: "project"; project: ProjectPath };
+export type Selection = { kind: "global" } | { kind: "desktop" } | { kind: "project"; project: ProjectPath };
 
 /** 保存の進み具合。conflict のあいだは競合のダイアログを出す（S-5）。 */
 export type SaveState =
@@ -91,6 +94,8 @@ export type State = {
   hidden: readonly ProjectPath[];
   /** サイドバーのプロジェクトの `.mcp.json`。読み込んだときか保存したときの状態で、下書きの比べ元になる。 */
   mcpFiles: ReadonlyMap<ProjectPath, McpJsonFile>;
+  /** Claude Desktop の設定ファイル。読み込んだときか保存したときの状態で、下書きの比べ元になる。読み込み中は undefined。 */
+  desktop: McpJsonFile | undefined;
   /** 無効にした user / local のサーバーの退避先（disabled.json、F-40）。退避先の下書きの比べ元になる。 */
   stash: StashFile | { status: "loading" };
   /** プロジェクトのディレクトリがあるか。undefined は確かめられなかった（警告を出さない）。 */
@@ -169,6 +174,7 @@ export const useStore = create<State>()((set) => ({
   registered: [],
   hidden: [],
   mcpFiles: new Map(),
+  desktop: undefined,
   stash: { status: "loading" },
   dirs: new Map(),
   working: new Map(),
@@ -184,11 +190,11 @@ export const useStore = create<State>()((set) => ({
   loadClaudeJson: async () => {
     let load: LoadState;
     try {
-      const [path, home] = await Promise.all([claudeJsonPath(), homeDir()]);
+      const [path, desktopPath, home] = await Promise.all([claudeJsonPath(), desktopConfigPath(), homeDir()]);
       const text = await readTextFile(path);
       const parsed = parseClaudeJson(text);
       load = parsed.ok
-        ? { status: "ready", path, home, text, model: parsed.value }
+        ? { status: "ready", path, desktopPath, home, text, model: parsed.value }
         : { status: "error", message: parseErrorMessage(parsed.error) };
     } catch (error) {
       load = { status: "error", message: String(error) };
@@ -209,9 +215,11 @@ export const useStore = create<State>()((set) => ({
 
   rebaseFile: (file, text, drafts = {}) =>
     set((state) => {
-      let base: Pick<State, "load" | "mcpFiles" | "stash" | "mcpjsonDrafts">;
+      let base: Pick<State, "load" | "mcpFiles" | "desktop" | "stash" | "mcpjsonDrafts">;
       if (file.kind === "mcp-json") {
         base = { ...state, mcpFiles: new Map(state.mcpFiles).set(file.project, toMcpJsonFile(text)) };
+      } else if (file.kind === "desktop-json") {
+        base = { ...state, desktop: toMcpJsonFile(text) };
       } else if (file.kind === "stash") {
         if (state.stash.status !== "loaded") return {};
         base = { ...state, stash: toStashFile(state.stash.path, text) };
@@ -232,6 +240,7 @@ export const useStore = create<State>()((set) => ({
       return {
         load: next.load,
         mcpFiles: next.mcpFiles,
+        desktop: next.desktop,
         stash: next.stash,
         mcpjsonDrafts: next.mcpjsonDrafts,
         working: next.working,
@@ -418,17 +427,18 @@ export function enablePosition(state: Files, ref: ServerRef): ServerName | null 
   return recorded !== undefined ? recorded : predecessor(baseServersAt(state, liveKey(ref.location)), ref.name);
 }
 
-type Files = Pick<State, "load" | "mcpFiles" | "stash" | "working">;
+type Files = Pick<State, "load" | "mcpFiles" | "desktop" | "stash" | "working">;
 
 /** 場所の今のサーバー。下書きがあればそれ、なければ読み込んだもの。読み込みが済むまでは空。 */
 export function serversAt(state: Files, location: LocationKey): ServerMap {
   return state.working.get(location) ?? baseServersAt(state, location);
 }
 
-function baseServersAt({ load, mcpFiles, stash }: Omit<Files, "working">, key: LocationKey): ServerMap {
+function baseServersAt({ load, mcpFiles, desktop, stash }: Omit<Files, "working">, key: LocationKey): ServerMap {
   if (isStashKey(key)) return stash.status === "loaded" ? (stash.stash.servers.get(key) ?? EMPTY) : EMPTY;
   if (load.status !== "ready") return EMPTY;
   const location = locationOf(key);
+  if (location.scope === "desktop") return desktop?.status === "loaded" ? desktop.servers : EMPTY;
   if (location.scope !== "project") return claudeJsonServers(load.model, location);
   const file = mcpFiles.get(location.project);
   return file?.status === "loaded" ? file.servers : EMPTY;
@@ -443,6 +453,7 @@ export type ListedServer = { ref: ServerRef; server: ParsedServer };
  */
 export function scopeLocations(selection: Selection): LocationKey[] {
   if (selection.kind === "global") return [USER, stashKey({ scope: "user" })];
+  if (selection.kind === "desktop") return [DESKTOP, stashKey({ scope: "desktop" })];
   const { project } = selection;
   return [
     locationKey({ scope: "local", project }),
@@ -453,10 +464,10 @@ export function scopeLocations(selection: Selection): LocationKey[] {
 
 /** 選んだスコープのサーバー。入力が同じなら同じ配列を返す。 */
 export const scopeServers = memoSelector(
-  (state: State) => [state.selection, state.load, state.mcpFiles, state.stash, state.working] as const,
-  ([selection, load, mcpFiles, stash, working]): ListedServer[] =>
+  (state: State) => [state.selection, state.load, state.mcpFiles, state.desktop, state.stash, state.working] as const,
+  ([selection, load, mcpFiles, desktop, stash, working]): ListedServer[] =>
     scopeLocations(selection).flatMap((location) =>
-      [...serversAt({ load, mcpFiles, stash, working }, location)].map(([name, server]) => ({
+      [...serversAt({ load, mcpFiles, desktop, stash, working }, location)].map(([name, server]) => ({
         ref: { location, name },
         server,
       })),
@@ -542,15 +553,17 @@ function followMcpjsonFlag(state: State, from: ServerRef, to: ServerRef): Mcpjso
  * 読み込んだ `.mcp.json`、下書きにだけあるプロジェクト。下書きの名前と有効・無効で判定する。
  */
 export const activeServerList = memoSelector(
-  (state: State) => [state.load, state.mcpFiles, state.stash, state.working, state.mcpjsonDrafts] as const,
-  ([load, mcpFiles, stash, working, mcpjsonDrafts]): ActiveServers[] => {
+  (state: State) => [state.load, state.mcpFiles, state.desktop, state.stash, state.working, state.mcpjsonDrafts] as const,
+  ([load, mcpFiles, desktop, stash, working, mcpjsonDrafts]): ActiveServers[] => {
     if (load.status !== "ready") return [];
-    const drafted = [...working.keys()].map(locationOf).flatMap((at) => (at.scope === "user" ? [] : [at.project]));
+    const drafted = [...working.keys()]
+      .map(locationOf)
+      .flatMap((at) => (at.scope === "local" || at.scope === "project" ? [at.project] : []));
     const projects = [...load.model.projects.keys(), ...mcpFiles.keys(), ...drafted];
     return activeServers(
       (project) => mcpjsonDisabled({ load, mcpjsonDrafts }, project),
       projects,
-      (at) => serversAt({ load, mcpFiles, stash, working }, locationKey(at)),
+      (at) => serversAt({ load, mcpFiles, desktop, stash, working }, locationKey(at)),
     );
   },
 );
@@ -574,32 +587,42 @@ export function unsavedFiles(state: State): SaveFile[] {
   ];
 }
 
-/** 外部の変更を見張るファイルのパス（F-5）。`~/.claude.json` と、読み込んだ `.mcp.json`。 */
-export function watchedPaths({ load, mcpFiles }: Pick<State, "load" | "mcpFiles">): string[] {
+/** 外部の変更を見張るファイルのパス（F-5）。`~/.claude.json` と、読み込んだ Claude Desktop の設定と `.mcp.json`。 */
+export function watchedPaths({ load, mcpFiles, desktop }: Pick<State, "load" | "mcpFiles" | "desktop">): string[] {
   if (load.status !== "ready") return [];
   const loaded = [...mcpFiles].filter(([, file]) => file.status === "loaded").map(([project]) => mcpJsonPath(project));
-  return [load.path, ...loaded];
+  return [load.path, ...(desktop?.status === "loaded" ? [load.desktopPath] : []), ...loaded];
 }
 
 /** 見張っているパスの設定ファイル。見張っていないパスなら null。 */
 export function fileAtPath({ load, mcpFiles }: Pick<State, "load" | "mcpFiles">, path: string): ConfigFile | null {
   if (load.status !== "ready") return null;
   if (path === load.path) return { kind: "claude-json" };
+  if (path === load.desktopPath) return { kind: "desktop-json" };
   const project = [...mcpFiles.keys()].find((other) => mcpJsonPath(other) === path);
   return project === undefined ? null : { kind: "mcp-json", project };
 }
 
 /** 保存先の設定ファイルのパス。 */
 export function filePath(load: Ready, file: ConfigFile): string {
-  return file.kind === "claude-json" ? load.path : mcpJsonPath(file.project);
+  switch (file.kind) {
+    case "claude-json":
+      return load.path;
+    case "desktop-json":
+      return load.desktopPath;
+    case "mcp-json":
+      return mcpJsonPath(file.project);
+  }
 }
 
 /** 退避先の名前。ファイルはアプリのデータフォルダーにある。 */
 export const STASH_FILE_LABEL = "disabled.json";
 
-/** 保存先のファイルを、ホームを `~` にして見せる。 */
+/** 保存先のファイルを、ホームを `~` にして見せる。Claude Desktop の設定はパスが長いので、ファイル名だけにする。 */
 export function fileLabel(load: Ready, file: SaveFile): string {
-  return file.kind === "stash" ? STASH_FILE_LABEL : abbreviateHome(filePath(load, file), load.home);
+  if (file.kind === "stash") return STASH_FILE_LABEL;
+  if (file.kind === "desktop-json") return DESKTOP_CONFIG_LABEL;
+  return abbreviateHome(filePath(load, file), load.home);
 }
 
 /** `.mcp.json` に書けない理由（読み込めていない、ディレクトリが無い）。書ければ null。無ければ保存で作る。 */
@@ -612,17 +635,29 @@ export function mcpJsonBlocked({ mcpFiles, dirs }: Pick<State, "mcpFiles" | "dir
 }
 
 /**
- * コピー・移動の行き先（F-50）。グローバルと、サイドバーの各プロジェクトの local と `.mcp.json`（書けるものだけ）。
- * サーバーがいまある場所（無効のサーバーなら、有効に戻したときの場所）は除く。
+ * Claude Desktop の設定ファイルに書けない理由（読み込めていない、ファイルが無い）。書ければ null。
+ * ファイルが無いときは Claude Desktop が入っていないことが多く、フォルダーごと無くて書けないので、作らない。
+ */
+export function desktopBlocked({ desktop }: Pick<State, "desktop">): string | null {
+  if (desktop === undefined) return "読み込み中です";
+  if (desktop.status === "absent") return "ファイルがありません";
+  if (desktop.status === "unreadable") return `読み込めませんでした（${desktop.message}）`;
+  return null;
+}
+
+/**
+ * コピー・移動の行き先（F-50）。グローバルと、Claude Desktop（書けるときだけ）と、サイドバーの各プロジェクトの
+ * local と `.mcp.json`（書けるものだけ）。サーバーがいまある場所（無効のサーバーなら、有効に戻したときの場所）は除く。
  */
 export function transferTargets(
-  state: Pick<State, "mcpFiles" | "dirs">,
+  state: Pick<State, "mcpFiles" | "dirs" | "desktop">,
   projects: readonly SidebarProject[],
   ref: ServerRef,
 ): LocationKey[] {
   const own = liveKey(ref.location);
   return [
     USER,
+    ...(desktopBlocked(state) === null ? [DESKTOP] : []),
     ...projects.flatMap(({ path }) => [
       locationKey({ scope: "local", project: path }),
       ...(mcpJsonBlocked(state, path) === null ? [locationKey({ scope: "project", project: path })] : []),
@@ -638,6 +673,7 @@ export function locationLabel(load: Ready, key: LocationKey, projects: readonly 
   if (isStashKey(key)) return `${locationLabel(load, liveKey(key), projects)}（無効）`;
   const location = locationOf(key);
   if (location.scope === "user") return "グローバル";
+  if (location.scope === "desktop") return "デスクトップ（Claude Desktop）";
   const project = abbreviateHome(location.project, load.home);
   const altSpelling = projects.find(({ path }) => path === location.project)?.altSpelling;
   const of = altSpelling ? `${project}（別表記）の` : `${project} の`;
@@ -645,7 +681,7 @@ export function locationLabel(load: Ready, key: LocationKey, projects: readonly 
 }
 
 /**
- * 有効・無効を切り替えると ref のサーバーが移る先。user / local は退避先とのあいだで移る。
+ * 有効・無効を切り替えると ref のサーバーが移る先。user / local / desktop は退避先とのあいだで移る。
  * `.mcp.json` のサーバーは移らない（null）。
  */
 export function toggleDestination(ref: ServerRef, enabled: boolean): LocationKey | null {
@@ -695,12 +731,12 @@ export type DraftStatus = {
 /** 下書きの状態。入力が同じなら同じオブジェクトを返すので、そのまま useStore のセレクターに使える。 */
 export const draftStatus = memoSelector(
   (state: State) =>
-    [state.load, state.mcpFiles, state.stash, state.working, state.mcpjsonDrafts, state.invalidForms] as const,
-  ([load, mcpFiles, stash, working, mcpjsonDrafts, invalidForms]): DraftStatus => {
+    [state.load, state.mcpFiles, state.desktop, state.stash, state.working, state.mcpjsonDrafts, state.invalidForms] as const,
+  ([load, mcpFiles, desktop, stash, working, mcpjsonDrafts, invalidForms]): DraftStatus => {
     const edited = [...working]
       .map(([key, servers]) => ({
         key,
-        edits: diffServers(locationOf(key), baseServersAt({ load, mcpFiles, stash }, key), servers),
+        edits: diffServers(locationOf(key), baseServersAt({ load, mcpFiles, desktop, stash }, key), servers),
       }))
       .filter(({ edits }) => edits.length > 0);
     const changes = edited

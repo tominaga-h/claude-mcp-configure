@@ -50,8 +50,10 @@ Claude Code の MCP サーバー設定を、スコープ（グローバル／プ
 | user（グローバル） | `~/.claude.json` のトップレベル `mcpServers` | 表示・追加・編集・削除・有効/無効 |
 | local（プロジェクト・個人） | `~/.claude.json` の `projects["<絶対パス>"].mcpServers` | 表示・追加・編集・削除・有効/無効 |
 | project（プロジェクト・共有） | `<プロジェクトのパス>/.mcp.json` の `mcpServers` | 表示・追加・編集・削除・有効/無効 |
+| desktop（Claude Desktop） | `~/Library/Application Support/Claude/claude_desktop_config.json` の `mcpServers` | 表示・追加・編集・削除・有効/無効 |
 
 - 同名サーバーが複数のスコープにある場合、Claude Code では **local ＞ project ＞ user** の優先順位で上のものが勝つ。本アプリはこの関係を表示する（§5.4）
+- desktop は Claude Code とは別のアプリ（Claude Desktop）の設定なので、ほかのスコープとの上書き関係は無い。無効にすると user / local と同じく退避先（§6.3）に移す。ファイルが無ければ「ファイルがありません」と表示し、追加・コピー・移動の行き先にしない（作らない）
 - managed 設定（組織が配布するもの）と `~/.claude/settings.json` は扱わない
 
 ## 4. 画面構成
@@ -61,6 +63,7 @@ Claude Code の MCP サーバー設定を、スコープ（グローバル／プ
 ### 4.1 サイドバー（左）
 
 - 先頭に **「グローバル」** を固定表示。起動時はここが選択されている
+- その下に **「デスクトップ」**（Claude Desktop の設定）を固定表示する
 - 見出し **「プロジェクト」** の下に、次のプロジェクトを並べる
   1. **自動表示:** `~/.claude.json` の `projects[パス].mcpServers` が 1 件以上あるパス
   2. **手動登録:** ユーザーがパスを入力して登録したパス（§5.7）

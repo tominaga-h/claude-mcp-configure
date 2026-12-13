@@ -49,6 +49,8 @@ export function scopeLabel(location: ServerLocation): string {
       return "local";
     case "project":
       return ".mcp.json";
+    case "desktop":
+      return "デスクトップ";
   }
 }
 

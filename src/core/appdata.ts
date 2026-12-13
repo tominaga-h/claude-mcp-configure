@@ -1,5 +1,5 @@
 import { locationOf, refKey, stashKey, type LocationKey } from "./location";
-import type { ClaudeJsonLocation, ParsedServer, ProjectPath, ServerMap, ServerName } from "./model";
+import type { StashableLocation, ParsedServer, ProjectPath, ServerMap, ServerName } from "./model";
 import { parseServer } from "./parse";
 import { serverToJson } from "./serialize";
 
@@ -26,9 +26,9 @@ export function serializeRegisteredProjects(paths: readonly ProjectPath[]): stri
   return `${JSON.stringify({ projects: paths }, null, 2)}\n`;
 }
 
-/** 無効にした user / local のサーバー 1 件（F-40）。`disabled.json` の servers の 1 要素。 */
+/** 無効にした user / local / desktop のサーバー 1 件（F-40）。`disabled.json` の servers の 1 要素。 */
 export type StashEntry = {
-  location: ClaudeJsonLocation;
+  location: StashableLocation;
   name: ServerName;
   server: ParsedServer;
   /** 無効にしたとき、元の場所ですぐ前にあったサーバーの名前（先頭なら null）。有効に戻すとこの後ろに入れる。 */
@@ -71,9 +71,10 @@ function stashEntry(item: unknown): StashEntry | null {
   return entry;
 }
 
-function stashLocation(value: unknown): ClaudeJsonLocation | null {
+function stashLocation(value: unknown): StashableLocation | null {
   if (!isObject(value)) return null;
   if (value.scope === "user") return { scope: "user" };
+  if (value.scope === "desktop") return { scope: "desktop" };
   if (value.scope === "local" && typeof value.project === "string" && value.project !== "") {
     return { scope: "local", project: value.project as ProjectPath };
   }
@@ -128,13 +129,14 @@ export function stashEntries(
 ): StashEntry[] {
   const order = (key: LocationKey) => {
     const location = locationOf(key);
-    return location.scope === "user" ? "" : location.project;
+    // グローバル、Claude Desktop、プロジェクトのパスの順（"/" で始まるパスより前に来る）
+    return location.scope === "user" ? "" : location.scope === "desktop" ? " " : location.project;
   };
   return [...servers]
     .sort(([a], [b]) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
     .flatMap(([key, map]) =>
       [...map].map(([name, server]): StashEntry => {
-        const entry: StashEntry = { location: locationOf(key) as ClaudeJsonLocation, name, server };
+        const entry: StashEntry = { location: locationOf(key) as StashableLocation, name, server };
         const after = afterOf(key, name);
         if (after !== undefined) entry.after = after;
         return entry;

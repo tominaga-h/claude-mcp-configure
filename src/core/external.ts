@@ -27,7 +27,10 @@ export function externalAction(
   return hasDrafts ? { kind: "notify" } : { kind: "reload" };
 }
 
-/** text が読み取れない形なら、その理由。`~/.claude.json` が無いのも読み取れないとする。 */
+/**
+ * text が読み取れない形なら、その理由。`~/.claude.json` が無いのも読み取れないとする（`.mcp.json` と
+ * claude_desktop_config.json は無くてもよい）。
+ */
 export function parseProblem(file: ConfigFile, text: string | null): string | undefined {
   if (text === null) return file.kind === "claude-json" ? "ファイルがありません" : undefined;
   const parsed = file.kind === "claude-json" ? parseClaudeJson(text) : parseMcpJson(text);

@@ -7,6 +7,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// 開発中に `~/.claude.json` の代わりに読み書きするファイルを指す環境変数。
 pub const CLAUDE_JSON_ENV: &str = "MCP_CONFIGURE_CLAUDE_JSON";
 
+/// 開発中に Claude Desktop の設定ファイルの代わりに読み書きするファイルを指す環境変数。
+pub const DESKTOP_CONFIG_ENV: &str = "MCP_CONFIGURE_DESKTOP_CONFIG";
+
+/// Claude Desktop の設定ファイルの名前。OS の設定フォルダーの `Claude` の下にある。
+pub const DESKTOP_CONFIG_NAME: &str = "claude_desktop_config.json";
+
+/// Claude Desktop の設定ファイルのパス。config_dir は OS の設定フォルダー
+/// （macOS は `~/Library/Application Support`、Windows は `%APPDATA%`、Linux は `~/.config`）。
+pub fn desktop_config_path(config_dir: &Path) -> PathBuf {
+    config_dir.join("Claude").join(DESKTOP_CONFIG_NAME)
+}
+
+/// 差し替え中に読み書きする Claude Desktop の設定ファイル。`MCP_CONFIGURE_DESKTOP_CONFIG` があればそれ、
+/// 無ければ差し替えた `~/.claude.json` と同じフォルダーの `claude_desktop_config.json`（本物を書き換えないため）。
+pub fn desktop_config_override(value: Option<OsString>, claude_json: &Path) -> PathBuf {
+    claude_json_override(value).unwrap_or_else(|| claude_json.with_file_name(DESKTOP_CONFIG_NAME))
+}
+
 /// `MCP_CONFIGURE_CLAUDE_JSON` の値を、読み書きするパスにする。空なら差し替えない。
 /// fs プラグインはリンクを解いた実体のパスで許可を判定するので、実在するファイルは実体のパスにする
 /// （macOS の /tmp は /private/tmp へのリンク）。
@@ -21,13 +39,14 @@ pub fn override_app_data_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("dev")
 }
 
-/// 書いてよいのは、起動時に決めた `~/.claude.json` と、絶対パスで指定した `.mcp.json` だけ。
-pub fn check_writable(path: &Path, claude_json: &Path) -> Result<(), String> {
+/// 書いてよいのは、起動時に決めた `~/.claude.json` と Claude Desktop の設定ファイル（fixed）と、
+/// 絶対パスで指定した `.mcp.json` だけ。
+pub fn check_writable(path: &Path, fixed: &[&Path]) -> Result<(), String> {
     if path.components().any(|c| c == Component::ParentDir) {
         return Err(format!("パスに .. を含められません: {}", path.display()));
     }
     let is_mcp_json = path.is_absolute() && path.file_name() == Some(OsStr::new(".mcp.json"));
-    if path == claude_json || is_mcp_json {
+    if fixed.contains(&path) || is_mcp_json {
         Ok(())
     } else {
         Err(format!("このパスには書き込めません: {}", path.display()))
@@ -228,11 +247,14 @@ mod tests {
     }
 
     #[test]
-    fn allows_only_the_claude_json_and_absolute_mcp_json_paths() {
+    fn allows_only_the_fixed_files_and_absolute_mcp_json_paths() {
         let claude_json = Path::new("/tmp/copy/claude.json");
-        let allowed = |path: &str| check_writable(Path::new(path), claude_json).is_ok();
+        let desktop = Path::new("/tmp/copy/claude_desktop_config.json");
+        let allowed = |path: &str| check_writable(Path::new(path), &[claude_json, desktop]).is_ok();
 
         assert!(allowed("/tmp/copy/claude.json"));
+        assert!(allowed("/tmp/copy/claude_desktop_config.json"));
+        assert!(!allowed("/Users/alice/Library/Application Support/Claude/claude_desktop_config.json"));
         assert!(allowed("/Users/alice/dev/my-app/.mcp.json"));
 
         assert!(!allowed("/tmp/x/other.json"));
@@ -241,6 +263,27 @@ mod tests {
         assert!(!allowed("dev/my-app/.mcp.json"));
         assert!(!allowed("/Users/alice/dev/../.mcp.json"));
         assert!(!allowed("/tmp/copy/../copy/claude.json"));
+    }
+
+    #[test]
+    fn desktop_config_is_in_the_claude_folder_of_the_config_dir() {
+        assert_eq!(
+            desktop_config_path(Path::new("/Users/alice/Library/Application Support")),
+            Path::new("/Users/alice/Library/Application Support/Claude/claude_desktop_config.json")
+        );
+    }
+
+    #[test]
+    fn desktop_override_defaults_to_a_sibling_of_the_claude_json_override() {
+        let claude_json = Path::new("/nonexistent/copy/claude.json");
+        assert_eq!(
+            desktop_config_override(None, claude_json),
+            Path::new("/nonexistent/copy/claude_desktop_config.json")
+        );
+        assert_eq!(
+            desktop_config_override(Some("/nonexistent/other/desktop.json".into()), claude_json),
+            Path::new("/nonexistent/other/desktop.json")
+        );
     }
 
     #[test]

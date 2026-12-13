@@ -15,3 +15,12 @@ export function claudeJsonPath(): Promise<string> {
 export function appDataPath(): Promise<string> {
   return invoke<string>("app_data_path");
 }
+
+/**
+ * Claude Desktop の設定ファイル（claude_desktop_config.json）の絶対パス。macOS では
+ * `~/Library/Application Support/Claude/` にある。MCP_CONFIGURE_CLAUDE_JSON で差し替えている間は、
+ * 本物を書き換えないよう、差し替えたファイルと同じフォルダーのものになる（MCP_CONFIGURE_DESKTOP_CONFIG で指定もできる）。
+ */
+export function desktopConfigPath(): Promise<string> {
+  return invoke<string>("desktop_config_path");
+}

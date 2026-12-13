@@ -2,14 +2,21 @@
 export type ProjectPath = string & { readonly __brand: "ProjectPath" };
 export type ServerName = string & { readonly __brand: "ServerName" };
 
-/** user と local は `~/.claude.json`、project は `<project>/.mcp.json` に書かれる。 */
+/**
+ * user と local は `~/.claude.json`、project は `<project>/.mcp.json`、desktop は Claude Desktop の
+ * `claude_desktop_config.json` に書かれる。
+ */
 export type ServerLocation =
   | { scope: "user" }
   | { scope: "local"; project: ProjectPath }
-  | { scope: "project"; project: ProjectPath };
+  | { scope: "project"; project: ProjectPath }
+  | { scope: "desktop" };
 
-/** `~/.claude.json` に書かれる場所。無効にすると、アプリの退避先に移す（F-40）。 */
-export type ClaudeJsonLocation = Exclude<ServerLocation, { scope: "project" }>;
+/** `~/.claude.json` に書かれる場所。 */
+export type ClaudeJsonLocation = Extract<ServerLocation, { scope: "user" | "local" }>;
+
+/** 無効にすると、エントリをアプリの退避先に移す場所（F-40）。`.mcp.json` だけは名前のリストで無効にする。 */
+export type StashableLocation = Exclude<ServerLocation, { scope: "project" }>;
 
 export type StdioConfig = {
   /** undefined はファイルに `type` キーが無かったことを表す（F-3）。 */

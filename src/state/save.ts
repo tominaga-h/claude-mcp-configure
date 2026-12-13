@@ -22,8 +22,8 @@ type Planned = { edits: FileEdits; path: string; latestText: string | null; plan
 type Write = { file: SaveFile; path: string; text: string };
 
 /**
- * 下書きを保存する。user と local と `.mcp.json` の有効・無効は `~/.claude.json` に 1 回、`.mcp.json` は
- * プロジェクトごとに 1 回、無効にした user / local のサーバーは退避先（disabled.json）に 1 回書く。
+ * 下書きを保存する。user と local と `.mcp.json` の有効・無効は `~/.claude.json` に 1 回、Claude Desktop の
+ * サーバーはその設定ファイルに 1 回、`.mcp.json` はプロジェクトごとに 1 回、無効にした user / local のサーバーは退避先（disabled.json）に 1 回書く。
  * まず書くテキストをすべて作り（設定ファイルは読み直してから）、どれかで競合があれば何も書かずにダイアログに任せる。
  * 競合がなければファイルごとに、バックアップを取ってから書き、書いたテキストを新しい比べ元にする
  * （S-1〜S-5, S-10, S-11, S-20）。退避先は最後に書く（理由は stashText）。途中で失敗したら、書けたファイルは
@@ -127,16 +127,23 @@ export function cancelConflict(): void {
   if (useStore.getState().saveState.status === "conflict") useStore.setState({ saveState: { status: "idle" } });
 }
 
-/** 保存の直前のテキスト。`.mcp.json` は無ければ null で、`~/.claude.json` は無ければ例外を投げる。 */
+/**
+ * 保存の直前のテキスト。`.mcp.json` と Claude Desktop の設定は無ければ null で、`~/.claude.json` は無ければ例外を投げる。
+ */
 export function readLatest(file: ConfigFile, path: string): Promise<string | null> {
   return file.kind === "claude-json" ? readTextFile(path) : readOptionalTextFile(path);
 }
 
 /** 最後に読み込んだ（または保存した）テキスト。`.mcp.json` が無かったときは null。 */
-export function baseText({ load, mcpFiles }: State, file: ConfigFile): string | null {
+export function baseText({ load, mcpFiles, desktop }: State, file: ConfigFile): string | null {
   if (file.kind === "claude-json") {
     if (load.status !== "ready") throw new Error("~/.claude.json を読み込めていません");
     return load.text;
+  }
+  if (file.kind === "desktop-json") {
+    if (desktop?.status === "loaded") return desktop.text;
+    if (desktop?.status === "absent") return null;
+    throw new Error("claude_desktop_config.json を読み込めていないので、書き込めません");
   }
   const mcp = mcpFiles.get(file.project);
   if (mcp?.status === "loaded") return mcp.text;
