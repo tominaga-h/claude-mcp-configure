@@ -1,7 +1,7 @@
 /** サイドバーとサーバー一覧の幅（px）。詳細は残りの幅を使う。 */
 export type PaneWidths = { sidebar: number; list: number };
 
-export const DEFAULT_PANE_WIDTHS: PaneWidths = { sidebar: 270, list: 285 };
+export const DEFAULT_PANE_WIDTHS: PaneWidths = { sidebar: 260, list: 340 };
 
 const SIDEBAR = { min: 200, max: 420 };
 const LIST = { min: 240, max: 560 };

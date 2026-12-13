@@ -21,8 +21,8 @@ describe("clampPaneWidths", () => {
     expect(clampPaneWidths({ sidebar: 300, list: 300 }, 600)).toEqual({ sidebar: 200, list: 240 });
   });
 
-  it("既定の幅は、開いたときのウィンドウ（1100px）では削られない", () => {
-    expect(clampPaneWidths(DEFAULT_PANE_WIDTHS, 1100)).toEqual(DEFAULT_PANE_WIDTHS);
+  it("既定の幅は、開いたときのウィンドウ（1220px）では削られない", () => {
+    expect(clampPaneWidths(DEFAULT_PANE_WIDTHS, 1220)).toEqual(DEFAULT_PANE_WIDTHS);
   });
 
   it("最小のウィンドウ（860px）でも、どちらも最小にすれば詳細に 420px が残る", () => {

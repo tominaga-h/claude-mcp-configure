@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "MCP Configure",
-        "width": 1100,
-        "height": 680,
+        "width": 1220,
+        "height": 720,
         "minWidth": 860,
         "minHeight": 540,
         "titleBarStyle": "Overlay",
