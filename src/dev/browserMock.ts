@@ -11,7 +11,6 @@ const HOME = "/Users/alice";
 const CLAUDE_JSON_PATH = `${HOME}/.claude.json`;
 const APP_DATA = "/mock/app-data";
 /** @tauri-apps/api/path の BaseDirectory。 */
-const APP_DATA_DIRECTORY = 14;
 const HOME_DIRECTORY = 21;
 
 /**
@@ -168,6 +167,8 @@ export function installBrowserMock(): void {
       switch (cmd) {
         case "claude_json_path":
           return CLAUDE_JSON_PATH;
+        case "app_data_path":
+          return APP_DATA;
         case "atomic_write": {
           const path = String(args.path);
           if (path !== CLAUDE_JSON_PATH && !path.endsWith("/.mcp.json")) {
@@ -212,7 +213,6 @@ export function installBrowserMock(): void {
           watchers.delete(Number(args.rid));
           return null;
         case "plugin:path|resolve_directory":
-          if (args.directory === APP_DATA_DIRECTORY) return APP_DATA;
           if (args.directory === HOME_DIRECTORY) return HOME;
           throw new Error(`browser mock: directory ${String(args.directory)} is not mocked`);
         case "plugin:path|join":

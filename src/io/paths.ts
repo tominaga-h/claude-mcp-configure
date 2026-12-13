@@ -7,3 +7,11 @@ import { invoke } from "@tauri-apps/api/core";
 export function claudeJsonPath(): Promise<string> {
   return invoke<string>("claude_json_path");
 }
+
+/**
+ * 退避先（disabled.json）・登録したプロジェクト・バックアップを置くフォルダー。
+ * MCP_CONFIGURE_CLAUDE_JSON で差し替えている間は、本物と混ざらないよう別のフォルダーになる。
+ */
+export function appDataPath(): Promise<string> {
+  return invoke<string>("app_data_path");
+}

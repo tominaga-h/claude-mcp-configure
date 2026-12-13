@@ -1,14 +1,15 @@
-import { appDataDir, join } from "@tauri-apps/api/path";
+import { join } from "@tauri-apps/api/path";
 import { exists, mkdir, readDir, readFile, remove, writeFile } from "@tauri-apps/plugin-fs";
 import { backupFileName, backupsToPrune } from "@/core/backup";
+import { appDataPath } from "@/io/paths";
 
 /**
- * 保存の前に、書き換える前のファイルを `appDataDir()/backups/` に写し、そのファイルの
+ * 保存の前に、書き換える前のファイルを `appDataPath()/backups/` に写し、そのファイルの
  * バックアップを新しい 20 個だけ残す（S-20）。元のファイルが無ければ何もせず null を返す。
  */
 export async function backupBeforeSave(sourcePath: string): Promise<string | null> {
   if (!(await exists(sourcePath))) return null;
-  const dir = await join(await appDataDir(), "backups");
+  const dir = await join(await appDataPath(), "backups");
   await mkdir(dir, { recursive: true });
   const backupPath = await join(dir, backupFileName(sourcePath, new Date()));
   // copyFile は写し元と写し先に同じ許可を使うので、使うと .claude.json への上書きまで許してしまう。

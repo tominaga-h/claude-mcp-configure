@@ -15,6 +15,12 @@ pub fn claude_json_override(value: Option<OsString>) -> Option<PathBuf> {
     Some(fs::canonicalize(&path).unwrap_or(path))
 }
 
+/// 差し替え中に使うデータフォルダー。退避先やバックアップが本物の `~/.claude.json` 用と混ざらないよう、
+/// 本物のデータフォルダーの下の `dev` にする。
+pub fn override_app_data_dir(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("dev")
+}
+
 /// 書いてよいのは、起動時に決めた `~/.claude.json` と、絶対パスで指定した `.mcp.json` だけ。
 pub fn check_writable(path: &Path, claude_json: &Path) -> Result<(), String> {
     if path.components().any(|c| c == Component::ParentDir) {
@@ -81,6 +87,15 @@ fn write_then_rename(tmp: &Path, target: &Path, contents: &[u8]) -> io::Result<(
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn override_app_data_dir_is_separate_from_the_real_one() {
+        let real = Path::new("/Users/alice/Library/Application Support/dev.local.mcp-configure");
+        let dev = override_app_data_dir(real);
+        assert_ne!(dev, real);
+        assert!(!real.join("disabled.json").starts_with(&dev));
+        assert_eq!(dev, real.join("dev"));
+    }
 
     struct TempDir(PathBuf);
 

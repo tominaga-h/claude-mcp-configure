@@ -4,6 +4,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::AppData;
+
 pub const MENU_ID: &str = "open-backups";
 
 /// 標準のメニューの File の先頭に足す。
@@ -25,16 +27,12 @@ pub fn add_menu_item<R: Runtime>(app: &AppHandle<R>, menu: &Menu<R>) -> tauri::R
     Ok(())
 }
 
-/// フロントが保存のたびにバックアップを書く `appDataDir()/backups` を開く。まだ一度も保存していなければ作る。
+/// フロントが保存のたびにバックアップを書く `<データフォルダー>/backups` を開く。まだ一度も保存していなければ作る。
 pub fn open<R: Runtime>(app: &AppHandle<R>) {
-    let opened = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())
-        .and_then(|dir| {
-            let backups = dir.join("backups");
-            std::fs::create_dir_all(&backups)
-                .map_err(|e| format!("{} を作れません: {e}", backups.display()))?;
+    let backups = app.state::<AppData>().0.join("backups");
+    let opened = std::fs::create_dir_all(&backups)
+        .map_err(|e| format!("{} を作れません: {e}", backups.display()))
+        .and_then(|()| {
             app.opener()
                 .open_path(backups.to_string_lossy(), None::<&str>)
                 .map_err(|e| e.to_string())

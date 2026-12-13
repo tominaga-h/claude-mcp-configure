@@ -4,7 +4,7 @@ import { parseServer } from "./parse";
 import { serverToJson } from "./serialize";
 
 /**
- * `appDataDir()/projects.json` のテキストから、手動登録したパスを読む（F-61）。
+ * `appDataPath()/projects.json` のテキストから、手動登録したパスを読む（F-61）。
  * ファイルが無い（null）、JSON として読めない、形が違うときは、読めた分だけを返す。
  * 空の文字列と文字列でないものは捨て、重複は最初の 1 つだけ残す。
  */
@@ -36,7 +36,7 @@ export type StashEntry = {
 };
 
 /**
- * `appDataDir()/disabled.json` のテキストから、退避したサーバーを読む。ファイルが無い（null）、JSON として
+ * `appDataPath()/disabled.json` のテキストから、退避したサーバーを読む。ファイルが無い（null）、JSON として
  * 読めない、形が違うときは、読めた分だけを返す。場所・名前・設定のどれかが読めない要素は捨て、
  * 同じ場所と名前の重複は最初の 1 つだけ残す。設定の形が正しくないものは invalid として残す。
  */

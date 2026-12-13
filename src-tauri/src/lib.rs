@@ -9,6 +9,14 @@ use tauri_plugin_fs::FsExt;
 /// 起動時に決めた `~/.claude.json` のパス。`MCP_CONFIGURE_CLAUDE_JSON` で差し替えられる。
 struct ClaudeJson(PathBuf);
 
+/// 退避先・登録したプロジェクト・バックアップを置くフォルダー。差し替え中は本物と分ける。
+pub(crate) struct AppData(pub(crate) PathBuf);
+
+#[tauri::command]
+fn app_data_path(app_data: State<AppData>) -> PathBuf {
+    app_data.0.clone()
+}
+
 #[tauri::command]
 fn claude_json_path(claude_json: State<ClaudeJson>) -> PathBuf {
     claude_json.0.clone()
@@ -46,20 +54,26 @@ pub fn run() {
         .on_window_event(quit::on_window_event)
         .setup(|app| {
             let env = std::env::var_os(files::CLAUDE_JSON_ENV);
-            let claude_json = match files::claude_json_override(env) {
+            let app_data_dir = app.path().app_data_dir()?;
+            let (claude_json, app_data) = match files::claude_json_override(env) {
                 Some(path) => {
-                    // capabilities は $HOME/.claude.json しか許していないので、差し替え先も読めるようにする。
-                    // 開発用のコピーなので、fs プラグインのすべてのコマンドに許すことになっても構わない
+                    // capabilities は $HOME/.claude.json と $APPDATA の決まった場所しか許していないので、
+                    // 差し替え先とその間のデータフォルダーも使えるようにする。開発用なので、
+                    // fs プラグインのすべてのコマンドに許すことになっても構わない
+                    let app_data = files::override_app_data_dir(&app_data_dir);
                     app.fs_scope().allow_file(&path)?;
-                    path
+                    app.fs_scope().allow_directory(&app_data, true)?;
+                    (path, app_data)
                 }
-                None => app.path().home_dir()?.join(".claude.json"),
+                None => (app.path().home_dir()?.join(".claude.json"), app_data_dir),
             };
             app.manage(ClaudeJson(claude_json));
+            app.manage(AppData(app_data));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             claude_json_path,
+            app_data_path,
             atomic_write,
             quit::set_unsaved,
             quit::quit
