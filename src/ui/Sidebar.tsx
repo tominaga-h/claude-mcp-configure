@@ -8,6 +8,7 @@ import { unregisterProject } from "@/state/projects";
 import { draftStatus, projectList, projectServerCount, scopeLocations, serversAt, useStore } from "@/state/store";
 import { FolderIcon } from "./FolderIcon";
 import { RegisterProjectDialog } from "./RegisterProjectDialog";
+import { RemoveProjectDialog } from "./RemoveProjectDialog";
 
 const GLOBAL = { kind: "global" } as const;
 
@@ -78,6 +79,10 @@ function ProjectItem({ project: { path, registered, name, parent, altSpelling } 
     return scopeLocations({ kind: "project", project: path }).some((key) => unsavedLocations.has(key));
   });
 
+  // フォルダーが無いプロジェクトの削除はすぐ保存するので、ほかの下書きを巻き込まないよう、どこかに未保存の変更があれば止める
+  const anyUnsaved = useStore((state) => draftStatus(state).unsaved);
+  const [removing, setRemoving] = useState(false);
+
   const unregister = () =>
     unregisterProject(path).catch((error: unknown) => console.error("登録を解除できませんでした", error));
 
@@ -126,16 +131,23 @@ function ProjectItem({ project: { path, registered, name, parent, altSpelling } 
           </SidebarItem>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          {/* 未保存の変更を残したまま一覧から消えると、見えない下書きが保存されてしまうので、先に保存か取り消しを求める */}
-          <ContextMenuItem disabled={!registered || unsaved} onSelect={() => void unregister()}>
-            {!registered
-              ? "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"
-              : unsaved
-                ? "未保存の変更があります（保存するか元に戻してから解除できます）"
-                : "登録を解除"}
-          </ContextMenuItem>
+          {missing ? (
+            <ContextMenuItem variant="destructive" disabled={anyUnsaved} onSelect={() => setRemoving(true)}>
+              {anyUnsaved ? "未保存の変更があります（保存するか元に戻してから削除できます）" : "削除…"}
+            </ContextMenuItem>
+          ) : (
+            /* 未保存の変更を残したまま一覧から消えると、見えない下書きが保存されてしまうので、先に保存か取り消しを求める */
+            <ContextMenuItem disabled={!registered || unsaved} onSelect={() => void unregister()}>
+              {!registered
+                ? "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"
+                : unsaved
+                  ? "未保存の変更があります（保存するか元に戻してから解除できます）"
+                  : "登録を解除"}
+            </ContextMenuItem>
+          )}
         </ContextMenuContent>
       </ContextMenu>
+      <RemoveProjectDialog project={path} name={name} count={count} open={removing} onOpenChange={setRemoving} />
     </li>
   );
 }

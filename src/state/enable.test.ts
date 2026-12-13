@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { locationKey, stashKey, USER, type ServerRef } from "@/core/location";
 import type { ProjectPath, ServerName } from "@/core/model";
+import { removeMissingProject } from "./projects";
 import { save } from "./save";
-import { draftStatus, isDisabled, overridersOf, scopeServers, useStore } from "./store";
+import { draftStatus, isDisabled, overridersOf, projectList, scopeServers, useStore } from "./store";
 import { MOCK_CLAUDE_JSON, MOCK_STASH, mockFile, startMockApp } from "./testing";
 
 const MY_APP = "/Users/alice/dev/my-app" as ProjectPath;
@@ -180,5 +181,64 @@ describe(".mcp.json のサーバーの無効化（F-41）", () => {
 
     expect(mockFile(MOCK_CLAUDE_JSON)).toBe(CLAUDE_JSON);
     expect(mockFile(MCP_JSON)).toBe(mcpBefore);
+  });
+});
+
+describe("フォルダーが無くなったプロジェクトの MCP 設定をまとめて消す", () => {
+  beforeEach(() => startMockApp({ [MOCK_CLAUDE_JSON]: CLAUDE_JSON, [MOCK_STASH]: EMPTY_STASH }));
+
+  it("無効にしたものも含めて消す下書きになり、保存すると local の mcpServers が空になり、ほかは変わらない", async () => {
+    setEnabled({ location: local, name: name("db") }, false);
+    expect(await save()).toBe(true);
+
+    useStore.getState().deleteLocalServers(MY_APP);
+    expect(useStore.getState().selection).toEqual({ kind: "project", project: MY_APP });
+    expect(draftStatus(useStore.getState()).unsaved).toBe(true);
+    expect(await save()).toBe(true);
+
+    const saved = JSON.parse(mockFile(MOCK_CLAUDE_JSON)!);
+    expect(saved.projects[MY_APP].mcpServers).toEqual({});
+    expect(saved.projects[MY_APP].hasTrustDialogAccepted).toBe(true);
+    expect(Object.keys(saved.mcpServers)).toEqual(["first", "github", "last"]);
+    expect(stashed()).toEqual([]);
+  });
+
+  it("保存する前なら「元に戻す」で取り消せる", () => {
+    useStore.getState().deleteLocalServers(MY_APP);
+    useStore.getState().revert();
+
+    expect(draftStatus(useStore.getState()).unsavedLocations.size).toBe(0);
+  });
+});
+
+describe("フォルダーが無くなったプロジェクトをサイドバーから消す", () => {
+  beforeEach(() => startMockApp({ [MOCK_CLAUDE_JSON]: CLAUDE_JSON, [MOCK_STASH]: EMPTY_STASH }));
+  const listed = () => projectList(useStore.getState()).map((project) => project.path);
+
+  it("~/.claude.json からも消すと、すぐ保存されてサイドバーから消え、グローバルに戻る", async () => {
+    useStore.getState().selectScope({ kind: "project", project: MY_APP });
+    await removeMissingProject(MY_APP, { fromClaudeJson: true });
+
+    expect(JSON.parse(mockFile(MOCK_CLAUDE_JSON)!).projects[MY_APP].mcpServers).toEqual({});
+    expect(listed()).not.toContain(MY_APP);
+    expect(useStore.getState().selection).toEqual({ kind: "global" });
+    expect(draftStatus(useStore.getState()).unsaved).toBe(false);
+  });
+
+  it("消さないなら、~/.claude.json は 1 バイトも変えずにサイドバーから隠し、読み直しても隠れたまま", async () => {
+    await removeMissingProject(MY_APP, { fromClaudeJson: false });
+
+    expect(mockFile(MOCK_CLAUDE_JSON)).toBe(CLAUDE_JSON);
+    expect(listed()).not.toContain(MY_APP);
+
+    await startMockApp({ [MOCK_CLAUDE_JSON]: CLAUDE_JSON, [MOCK_STASH]: EMPTY_STASH }, { keepStorage: true });
+    expect(listed()).not.toContain(MY_APP);
+  });
+
+  it("未保存の変更があるときは何もしない（ほかの下書きまで保存しない）", async () => {
+    setEnabled({ location: USER, name: name("github") }, false);
+
+    await expect(removeMissingProject(MY_APP, { fromClaudeJson: true })).rejects.toThrow("未保存の変更があります");
+    expect(mockFile(MOCK_CLAUDE_JSON)).toBe(CLAUDE_JSON);
   });
 });

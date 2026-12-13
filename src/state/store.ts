@@ -87,6 +87,8 @@ export type State = {
   load: LoadState;
   /** 手動登録したプロジェクト（F-61）。projects.json の順。 */
   registered: readonly ProjectPath[];
+  /** サイドバーから隠した（~/.claude.json には残した）プロジェクト。登録したものは隠さない。 */
+  hidden: readonly ProjectPath[];
   /** サイドバーのプロジェクトの `.mcp.json`。読み込んだときか保存したときの状態で、下書きの比べ元になる。 */
   mcpFiles: ReadonlyMap<ProjectPath, McpJsonFile>;
   /** 無効にした user / local のサーバーの退避先（disabled.json、F-40）。退避先の下書きの比べ元になる。 */
@@ -139,6 +141,8 @@ export type State = {
   addServers: (location: LocationKey, servers: ReadonlyArray<readonly [ServerName, OkServer]>) => void;
   /** 下書きから消す。ファイルに反映されるのは保存したとき（F-22）。 */
   deleteServer: (ref: ServerRef) => void;
+  /** プロジェクトの local のサーバーを、無効にしたものも含めてすべて消す下書きにする。保存で ~/.claude.json から消える。 */
+  deleteLocalServers: (project: ProjectPath) => void;
   /**
    * 有効・無効を切り替える。user / local は退避先とのあいだで移し（F-40）、`.mcp.json` は無効にするかどうかの
    * 下書きにする（F-41）。移す先では name の名前で入れ、同じ名前があれば上書きする（F-42）。
@@ -163,6 +167,7 @@ const EMPTY: ServerMap = new Map();
 export const useStore = create<State>()((set) => ({
   load: { status: "loading" },
   registered: [],
+  hidden: [],
   mcpFiles: new Map(),
   stash: { status: "loading" },
   dirs: new Map(),
@@ -318,6 +323,19 @@ export const useStore = create<State>()((set) => ({
       };
     }),
 
+  deleteLocalServers: (project) =>
+    set((state) => {
+      const location = locationKey({ scope: "local", project });
+      return {
+        // 無効にしたサーバーは退避先にあるので、そちらも消す
+        working: new Map(state.working).set(location, new Map()).set(stashKeyOf(location)!, new Map()),
+        invalidForms: new Map([...state.invalidForms].filter(([key]) => key !== location)),
+        selection: { kind: "project", project },
+        selectedServer: null,
+        query: "",
+      };
+    }),
+
   setEnabled: (ref, enabled, name = ref.name) =>
     set((state) => {
       if (locationOf(ref.location).scope === "project") {
@@ -452,14 +470,15 @@ function visibleServers(state: State): ListedServer[] {
 
 /** サイドバーのプロジェクト。local のサーバーを退避しているプロジェクトも出す。入力が同じなら同じ配列を返す。 */
 export const projectList = memoSelector(
-  (state: State) => [state.load, state.registered, state.stash] as const,
-  ([load, registered, stash]): SidebarProject[] => {
+  (state: State) => [state.load, state.registered, state.stash, state.hidden] as const,
+  ([load, registered, stash, hidden]): SidebarProject[] => {
     if (load.status !== "ready") return [];
     const stashed =
       stash.status === "loaded"
         ? [...stash.stash.servers.keys()].map(locationOf).flatMap((at) => (at.scope === "local" ? [at.project] : []))
         : [];
-    return sidebarProjects(load.model, registered, stashed);
+    const shown = sidebarProjects(load.model, registered, stashed);
+    return hidden.length === 0 ? shown : shown.filter(({ path, registered }) => registered || !hidden.includes(path));
   },
 );
 
