@@ -9,6 +9,7 @@ import {
   expandHome,
   mcpJsonPath,
   resolveRegistration,
+  folderName,
   sidebarProjects,
   toMcpJsonFile,
 } from "./projects";
@@ -41,33 +42,63 @@ describe("sidebarProjects", () => {
     const registered = [path("/Users/alice/dev/shared-lib"), path("/Users/alice/dev/my-app"), path("/opt/tool")];
 
     expect(sidebarProjects(fixture, registered)).toEqual([
-      { path: "/Users/alice/dev/my-app", registered: true, variant: null },
-      { path: "/Users/alice/dev/shared-lib", registered: true, variant: null },
-      { path: "/opt/tool", registered: true, variant: null },
+      { path: "/Users/alice/dev/my-app", registered: true, name: "my-app", parent: null, altSpelling: false },
+      { path: "/Users/alice/dev/shared-lib", registered: true, name: "shared-lib", parent: null, altSpelling: false },
+      { path: "/opt/tool", registered: true, name: "tool", parent: null, altSpelling: false },
     ]);
   });
 
-  it("NFC にそろえると同じになるパスが 2 つあれば、どちらも別の行で出し、見分けられるよう表記を付ける", () => {
+  it("同じフォルダー名の別のディレクトリが並ぶときだけ、親フォルダーの名前を添える", () => {
+    const projects = sidebarProjects(withLocalServers("/Users/alice/work/app", "/Users/alice/play/app", "/Users/alice/x"), []);
+
+    expect(projects.map(({ name, parent }) => [name, parent])).toEqual([
+      ["app", "play"],
+      ["app", "work"],
+      ["x", null],
+    ]);
+  });
+
+  it("NFC にそろえると同じになるパスが 2 つ並べば、どちらも出し、NFC でないほうに別表記の印を付ける", () => {
     const projects = sidebarProjects(withLocalServers(NFC, NFD, "/Users/alice/dev/other"), []);
 
-    expect(projects.map(({ path, variant }) => [path, variant])).toEqual([
-      ["/Users/alice/dev/other", null],
-      ...[NFC, NFD].sort().map((key) => [key, key === NFC ? "NFC" : "NFD"]),
+    expect(projects.map(({ path, altSpelling, parent }) => [path, altSpelling, parent])).toEqual([
+      ["/Users/alice/dev/other", false, null],
+      ...[NFC, NFD].sort().map((key) => [key, key === NFD, null]),
     ]);
   });
 
-  it("別の表記が登録の側にしかなくても表記を付ける", () => {
+  it("別の表記が登録の側にしかなくても、2 行並ぶので印を付ける", () => {
     const projects = sidebarProjects(withLocalServers(NFD), [path(NFC)]);
 
-    expect(new Set(projects.map((project) => project.variant))).toEqual(new Set(["NFC", "NFD"]));
+    expect(projects.map((project) => [project.path, project.altSpelling])).toEqual(
+      [NFC, NFD].sort().map((key) => [key, key === NFD]),
+    );
   });
 
-  it("NFC でも NFD でもない書き方は「混在」とする", () => {
+  it("別の表記がサイドバーに並ばない（MCP 設定の無い projects のキーだけ）なら、印を付けない", () => {
+    const json = JSON.stringify({ projects: { [NFD]: { mcpServers: { a: { command: "a" } } }, [NFC]: { mcpServers: {} } } });
+
+    expect(sidebarProjects(model(json), [])).toEqual([
+      expect.objectContaining({ path: NFD, altSpelling: false }),
+    ]);
+  });
+
+  it("NFC でも NFD でもない書き方も、NFC でないので印を付ける", () => {
     // 2 つの文字のうち、片方だけを分解した書き方
     const mixed = `/Users/alice/${"が".normalize("NFD")}${"ぎ".normalize("NFC")}`;
     const projects = sidebarProjects(withLocalServers(mixed, mixed.normalize("NFC")), []);
 
-    expect(projects.find((project) => project.path === mixed)?.variant).toBe("混在");
+    expect(projects.find((project) => project.path === mixed)?.altSpelling).toBe(true);
+  });
+});
+
+describe("folderName", () => {
+  it.each([
+    ["/Users/alice/dev/app", "app"],
+    ["/Users/alice/dev/app/", "app"],
+    ["/", "/"],
+  ])("%s → %s", (input, expected) => {
+    expect(folderName(input)).toBe(expected);
   });
 });
 

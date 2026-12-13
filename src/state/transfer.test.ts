@@ -193,12 +193,12 @@ describe("行き先（F-50）", () => {
     if (load.status !== "ready") throw new Error("not loaded");
     const label = (key: LocationKey) => locationLabel(load, key, projectList(state));
 
-    expect(label(locationKey({ scope: "local", project: nfc }))).toBe("~/dev/プロジェクト（NFC）の local");
+    expect(label(locationKey({ scope: "local", project: nfc }))).toBe("~/dev/プロジェクト の local");
     expect(label(locationKey({ scope: "project", project: nfd }))).toBe(
-      `~/dev/${"プロジェクト".normalize("NFD")}（NFD）の .mcp.json`,
+      `~/dev/${"プロジェクト".normalize("NFD")}（別表記）の .mcp.json`,
     );
     expect(label(stashKey({ scope: "local", project: nfd }))).toBe(
-      `~/dev/${"プロジェクト".normalize("NFD")}（NFD）の local（無効）`,
+      `~/dev/${"プロジェクト".normalize("NFD")}（別表記）の local（無効）`,
     );
     expect(label(local)).toBe("~/dev/my-app の local");
   });

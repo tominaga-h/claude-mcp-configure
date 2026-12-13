@@ -1,8 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clampPaneWidths, DEFAULT_PANE_WIDTHS, type PaneWidths } from "@/core/layout";
+import { readPaneWidths, writePaneWidths } from "@/io/settings";
 import { loadProjects } from "@/state/projects";
 import { useStore } from "@/state/store";
 import { ConflictDialog } from "@/ui/ConflictDialog";
 import { ExternalChangeBanner } from "@/ui/ExternalChangeBanner";
+import { ResizeHandle } from "@/ui/ResizeHandle";
 import { QuitGuard } from "@/ui/QuitGuard";
 import { ServerDetail } from "@/ui/ServerDetail";
 import { ServerList } from "@/ui/ServerList";
@@ -17,12 +20,16 @@ export default function App() {
     void loadClaudeJson().then(loadProjects);
   }, [loadClaudeJson]);
 
+  const { widths, handle } = usePaneWidths();
+
   return (
     <div className="flex h-screen text-sm text-foreground">
-      <Sidebar />
+      <Sidebar width={widths.sidebar} />
+      <ResizeHandle label="サイドバーの幅" {...handle("sidebar")} />
       {load.status === "ready" ? (
         <>
-          <ServerList />
+          <ServerList width={widths.list} />
+          <ResizeHandle label="サーバー一覧の幅" {...handle("list")} />
           <ServerDetail />
         </>
       ) : (
@@ -43,4 +50,35 @@ export default function App() {
       <QuitGuard />
     </div>
   );
+}
+
+/** サイドバーと一覧の幅。ドラッグで変え、次に開いたときも同じにする。ウィンドウに収まらない分は描くときに削る。 */
+function usePaneWidths() {
+  const [stored, setStored] = useState(readPaneWidths);
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  const dragStart = useRef<PaneWidths | null>(null);
+  const widths = clampPaneWidths(stored, windowWidth);
+
+  useEffect(() => {
+    const resized = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  }, []);
+
+  useEffect(() => writePaneWidths(stored), [stored]);
+
+  const handle = (pane: keyof PaneWidths) => ({
+    onDrag: (dx: number) => {
+      // ドラッグの始めに見えていた幅から測る。収まらない分は覚えず、見えている幅のとおりにする
+      dragStart.current ??= widths;
+      const start = dragStart.current;
+      setStored(clampPaneWidths({ ...start, [pane]: start[pane] + dx }, windowWidth));
+    },
+    onCommit: () => {
+      dragStart.current = null;
+    },
+    onReset: () => setStored((current) => ({ ...current, [pane]: DEFAULT_PANE_WIDTHS[pane] })),
+  });
+
+  return { widths, handle };
 }

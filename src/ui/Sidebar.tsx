@@ -1,6 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Globe, Plus, TriangleAlert } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Globe, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { abbreviateHome, type SidebarProject } from "@/core/projects";
@@ -11,7 +10,7 @@ import { RegisterProjectDialog } from "./RegisterProjectDialog";
 
 const GLOBAL = { kind: "global" } as const;
 
-export function Sidebar() {
+export function Sidebar({ width }: { width: number }) {
   const ready = useStore((state) => state.load.status === "ready");
   const global = useStore((state) => state.selection.kind === "global");
   const selectScope = useStore((state) => state.selectScope);
@@ -27,7 +26,7 @@ export function Sidebar() {
 
   return (
     // 上の帯に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
-    <aside data-tauri-drag-region className="sidebar-surface flex w-[270px] shrink-0 flex-col">
+    <aside data-tauri-drag-region className="sidebar-surface flex shrink-0 flex-col" style={{ width }}>
       <div data-tauri-drag-region className="mx-4 h-14 shrink-0 border-b border-foreground/10" />
       <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col gap-4 px-4 pt-5 pb-3">
         <SidebarItem
@@ -67,7 +66,7 @@ export function Sidebar() {
   );
 }
 
-function ProjectItem({ project: { path, registered, variant } }: { project: SidebarProject }) {
+function ProjectItem({ project: { path, registered, name, parent, altSpelling } }: { project: SidebarProject }) {
   const home = useStore((state) => (state.load.status === "ready" ? state.load.home : ""));
   const selected = useStore((state) => state.selection.kind === "project" && state.selection.project === path);
   const selectScope = useStore((state) => state.selectScope);
@@ -93,23 +92,36 @@ function ProjectItem({ project: { path, registered, variant } }: { project: Side
             unsaved={unsaved}
             count={count}
           >
-            {/* 別表記のある 2 行は同じ文字に見えるので、表記のバッジで見分ける。パスの全体はツールチップで見せる */}
-            <span className="min-w-0 flex-1 truncate" title={path}>
-              {abbreviateHome(path, home)}
+            {/* 名前はフォルダー名だけ。パスの全体はツールチップで見せ、見分けや注意は 2 行目に添える */}
+            <span className="flex min-w-0 flex-1 flex-col leading-tight" title={abbreviateHome(path, home)}>
+              <span className="truncate">{name}</span>
+              {(parent || altSpelling || missing) && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {[
+                    parent,
+                    altSpelling && (
+                      <span
+                        key="alt"
+                        title="同じフォルダーが、濁点などの文字の表し方（NFC と NFD）だけが違う 2 つのパスで ~/.claude.json に入っています。Claude Code はキーごとに別のプロジェクトとして扱うので、ここでも別の行にしています。こちらはふだんと違う表し方（NFD）のほうです。"
+                      >
+                        別表記（NFD）
+                      </span>
+                    ),
+                    missing && (
+                      <span
+                        key="missing"
+                        className="text-amber-600 dark:text-amber-400"
+                        title="このパスのフォルダーが見つかりません。移動か削除された可能性があります。MCP の設定は ~/.claude.json に残っています。"
+                      >
+                        フォルダーが見つかりません
+                      </span>
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .flatMap((note, i) => (i === 0 ? [note] : [" · ", note]))}
+                </span>
+              )}
             </span>
-            {variant && (
-              <Badge
-                variant="outline"
-                title={`${variant} の表記のパスです。同じディレクトリが別の Unicode 表記（NFC / NFD）でも ~/.claude.json か登録にあり、キーごとに別のプロジェクトとして扱います。`}
-              >
-                {variant}
-              </Badge>
-            )}
-            {missing && (
-              <span title="ディレクトリが見つかりません" className="flex">
-                <TriangleAlert className="size-4 text-amber-500" role="img" aria-label="ディレクトリが見つかりません" />
-              </span>
-            )}
           </SidebarItem>
         </ContextMenuTrigger>
         <ContextMenuContent>

@@ -12,7 +12,7 @@ import { AddServerSheet } from "./AddServerSheet";
 import { CubeIcon } from "./CubeIcon";
 import { ServerContextMenu, useServerActions, type ServerActions } from "./ServerContextMenu";
 
-export function ServerList() {
+export function ServerList({ width }: { width: number }) {
   const servers = useStore(scopeServers);
   const query = useStore((state) => state.query);
   const setQuery = useStore((state) => state.setQuery);
@@ -25,7 +25,7 @@ export function ServerList() {
   const [dialogs, actions] = useServerActions();
 
   return (
-    <section className="flex w-[285px] shrink-0 flex-col border-l border-foreground/10">
+    <section className="flex shrink-0 flex-col border-l border-foreground/10" style={{ width }}>
       <div
         data-tauri-drag-region="deep"
         className="flex h-14 shrink-0 items-center gap-2 border-b border-foreground/10 bg-background/40 px-3"

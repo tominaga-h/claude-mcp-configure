@@ -7,20 +7,16 @@ export type SidebarProject = {
   path: ProjectPath;
   /** projects.json に登録してある（右クリックで解除できる）。 */
   registered: boolean;
+  /** 見せる名前。パスの最後のフォルダー名。 */
+  name: string;
+  /** 同じフォルダー名の別のディレクトリが並ぶときに添える、親フォルダーの名前。ほかに無ければ null。 */
+  parent: string | null;
   /**
-   * NFC にそろえると同じになるパスが、ほかにも ~/.claude.json か登録にあるときの、このパスの表記。
-   * 画面では同じ文字に見えるので、これを添えて見分ける。ほかに無ければ null。
+   * 同じディレクトリが文字の表し方（NFC / NFD）違いのパスでもう 1 行並んでいて、こちらが NFC でないほう。
+   * 2 行は同じ文字に見えるので、こちらに「別表記」と添えて見分ける。
    */
-  variant: Spelling | null;
+  altSpelling: boolean;
 };
-
-/** パスの Unicode の表記。NFC でも NFD でもない（一部だけ分解した）ものは「混在」。 */
-export type Spelling = "NFC" | "NFD" | "混在";
-
-function spellingOf(path: string): Spelling {
-  if (path === path.normalize("NFC")) return "NFC";
-  return path === path.normalize("NFD") ? "NFD" : "混在";
-}
 
 /**
  * サイドバーのプロジェクト（§4.1）。local の mcpServers が 1 件以上あるパスと、local のサーバーを無効にして
@@ -33,18 +29,35 @@ export function sidebarProjects(
   stashed: Iterable<ProjectPath> = [],
 ): SidebarProject[] {
   const withServers = [...model.projects].filter(([, project]) => project.servers.size > 0).map(([path]) => path);
-  const auto = [...withServers, ...stashed];
   const registeredPaths = new Set(registered);
-  const spellings = new Map<string, number>();
-  for (const path of new Set([...model.projects.keys(), ...registered])) {
-    const key = path.normalize("NFC");
-    spellings.set(key, (spellings.get(key) ?? 0) + 1);
-  }
-  return [...new Set([...auto, ...registered])].sort(byCodeUnit).map((path) => ({
+  const paths = [...new Set([...withServers, ...stashed, ...registered])].sort(byCodeUnit);
+  // 見分けが要るのは、サイドバーに並ぶ行どうしだけ
+  const directories = countBy(paths, (path) => path.normalize("NFC"));
+  const names = countBy(new Set(paths.map((path) => path.normalize("NFC"))), folderName);
+  return paths.map((path) => ({
     path,
     registered: registeredPaths.has(path),
-    variant: (spellings.get(path.normalize("NFC")) ?? 0) > 1 ? spellingOf(path) : null,
+    name: folderName(path),
+    parent: (names.get(folderName(path.normalize("NFC"))) ?? 0) > 1 ? folderName(parentPath(path)) : null,
+    altSpelling: (directories.get(path.normalize("NFC")) ?? 0) > 1 && path !== path.normalize("NFC"),
   }));
+}
+
+function countBy<T>(items: Iterable<T>, key: (item: T) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
+  return counts;
+}
+
+/** パスの最後のフォルダー名。ルートは `/`。 */
+export function folderName(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed.slice(trimmed.lastIndexOf("/") + 1);
+}
+
+function parentPath(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  return trimmed.slice(0, trimmed.lastIndexOf("/")) || "/";
 }
 
 /**
