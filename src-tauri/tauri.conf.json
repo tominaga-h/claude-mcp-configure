@@ -13,15 +13,15 @@
     "windows": [
       {
         "title": "MCP Configure",
-        "width": 1200,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 560,
+        "width": 1000,
+        "height": 680,
+        "minWidth": 860,
+        "minHeight": 540,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 20, "y": 24 },
         "transparent": true,
-        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" }
+        "windowEffects": { "effects": ["sidebar"], "state": "active" }
       }
     ],
     "security": {

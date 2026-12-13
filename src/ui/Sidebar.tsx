@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Folder, Globe, Plus, TriangleAlert } from "lucide-react";
+import { Globe, Plus, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -26,36 +26,41 @@ export function Sidebar() {
   const [registering, setRegistering] = useState(false);
 
   return (
-    // 上の余白に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
-    <aside data-tauri-drag-region className="flex w-64 shrink-0 flex-col gap-4 px-3 pt-13 pb-3">
-      <SidebarItem
-        icon={<Globe className="size-6 text-primary" aria-hidden />}
-        selected={global}
-        onSelect={() => selectScope({ kind: "global" })}
-        unsaved={unsaved}
-        count={globalCount}
-      >
-        <span className="flex-1">グローバル</span>
-      </SidebarItem>
-      <div className="flex min-h-0 flex-1 flex-col gap-1">
-        <div className="flex items-center justify-between pl-3 text-xs font-semibold text-muted-foreground">
-          <span>プロジェクト</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            disabled={!ready}
-            onClick={() => setRegistering(true)}
-            aria-label="プロジェクトを登録"
-            title="プロジェクトを登録"
-          >
-            <Plus aria-hidden />
-          </Button>
+    // 上の帯に信号ボタンが重なる。余白をつかんでウィンドウを動かせる（行のボタンの上では動かない）
+    <aside data-tauri-drag-region className="flex w-[270px] shrink-0 flex-col">
+      <div data-tauri-drag-region className="mx-4 h-14 shrink-0 border-b border-foreground/10" />
+      <div data-tauri-drag-region className="flex min-h-0 flex-1 flex-col gap-4 px-4 pt-5 pb-3">
+        <SidebarItem
+          className="h-12"
+          icon={<Globe className="size-[30px] text-primary" strokeWidth={1.6} aria-hidden />}
+          selected={global}
+          onSelect={() => selectScope({ kind: "global" })}
+          unsaved={unsaved}
+          count={globalCount}
+        >
+          <span className="flex-1 font-medium">グローバル</span>
+        </SidebarItem>
+        <div className="flex min-h-0 flex-1 flex-col gap-1">
+          <div className="flex items-center justify-between pl-3 text-[13px] font-medium text-muted-foreground">
+            <span>プロジェクト</span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground/70"
+              disabled={!ready}
+              onClick={() => setRegistering(true)}
+              aria-label="プロジェクトを登録"
+              title="プロジェクトを登録"
+            >
+              <Plus aria-hidden />
+            </Button>
+          </div>
+          <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+            {projects.map((project) => (
+              <ProjectItem key={project.path} project={project} />
+            ))}
+          </ul>
         </div>
-        <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-          {projects.map((project) => (
-            <ProjectItem key={project.path} project={project} />
-          ))}
-        </ul>
       </div>
       <RegisterProjectDialog open={registering} onOpenChange={setRegistering} />
     </aside>
@@ -81,14 +86,15 @@ function ProjectItem({ project: { path, registered, variant } }: { project: Side
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <SidebarItem
-            icon={<Folder className="size-6 fill-current text-primary/80" aria-hidden />}
+            className="h-11"
+            icon={<FolderIcon />}
             selected={selected}
             onSelect={() => selectScope({ kind: "project", project: path })}
             unsaved={unsaved}
             count={count}
           >
-            {/* 別表記のある 2 行は同じ文字に見えるので、切り詰めずに末尾まで見せ、表記のバッジで見分ける */}
-            <span className={cn("min-w-0 flex-1", variant ? "break-all" : "truncate")} title={path}>
+            {/* 別表記のある 2 行は同じ文字に見えるので、表記のバッジで見分ける。パスの全体はツールチップで見せる */}
+            <span className="min-w-0 flex-1 truncate" title={path}>
               {abbreviateHome(path, home)}
             </span>
             {variant && (
@@ -129,6 +135,7 @@ function SidebarItem({
   unsaved,
   count,
   children,
+  className,
   ...props
 }: {
   icon: ReactNode;
@@ -145,22 +152,35 @@ function SidebarItem({
       onClick={onSelect}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
-        selected ? "bg-primary/15 font-medium" : "hover:bg-foreground/5",
+        "flex w-full items-center gap-3 rounded-xl px-3 text-left text-[15px]",
+        selected ? "bg-primary/15 dark:bg-primary/25" : "hover:bg-foreground/5",
+        className,
       )}
     >
       {icon}
       {children}
       {unsaved && <span className="size-2 shrink-0 rounded-full bg-amber-500" role="img" aria-label="未保存の変更あり" />}
       {count !== null && (
-        <Badge
-          variant={selected ? "default" : "secondary"}
-          className={cn("min-w-5 px-1.5 tabular-nums", !selected && "bg-foreground/10")}
+        <span
+          className={cn(
+            "flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] tabular-nums",
+            selected ? "bg-primary text-primary-foreground" : "bg-foreground/10 text-foreground/80",
+          )}
           aria-label={`${count} 件`}
         >
           {count}
-        </Badge>
+        </span>
       )}
     </button>
+  );
+}
+
+/** macOS の Finder のような、塗りつぶした青いフォルダ。奥の面を薄くして手前の面と分ける。 */
+function FolderIcon() {
+  return (
+    <svg viewBox="0 0 30 24" className="h-6 w-[30px] shrink-0 text-primary" fill="currentColor" aria-hidden>
+      <path d="M1 3.5A2.5 2.5 0 0 1 3.5 1h7.2l3 3h12.8A2.5 2.5 0 0 1 29 6.5v14a2.5 2.5 0 0 1-2.5 2.5h-23A2.5 2.5 0 0 1 1 20.5Z" opacity={0.6} />
+      <rect x="1" y="7" width="28" height="16" rx="2.5" />
+    </svg>
   );
 }
