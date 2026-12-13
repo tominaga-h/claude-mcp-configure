@@ -36,13 +36,13 @@ Disabled user/local servers and the projects you register live in the app data f
 
 ## Requirements
 
-- macOS (Apple Silicon). Windows and Linux are not supported yet.
+- macOS (Apple Silicon or Intel). Windows and Linux are not supported yet.
 - [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/)
 - [Rust](https://www.rust-lang.org/tools/install) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## Download
 
-DMG files for Apple Silicon Macs are attached to [Releases](https://github.com/tominaga-h/claude-mcp-configure/releases). The app is not signed or notarized, so macOS blocks it on first launch. After copying it to `/Applications`, clear the quarantine flag:
+[Releases](https://github.com/tominaga-h/claude-mcp-configure/releases) has two DMG files: `aarch64` for Apple Silicon Macs and `x64` for Intel Macs. The app is not signed or notarized, so macOS blocks it on first launch. After copying it to `/Applications`, clear the quarantine flag:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/mcp-configure.app

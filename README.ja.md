@@ -33,13 +33,13 @@ Claude Code と Claude Desktop の MCP サーバー設定を、スコープご�
 
 ## 動作環境
 
-- macOS（Apple Silicon）。Windows と Linux にはまだ対応していません
+- macOS（Apple Silicon と Intel）。Windows と Linux にはまだ対応していません
 - [Node.js](https://nodejs.org/) と [pnpm](https://pnpm.io/)
 - [Rust](https://www.rust-lang.org/tools/install) と [Tauri v2 の前提条件](https://v2.tauri.app/start/prerequisites/)
 
 ## ダウンロード
 
-Apple Silicon の Mac 向けの DMG を [Releases](https://github.com/tominaga-h/claude-mcp-configure/releases) に置いています。コード署名と公証をしていないので、初めて開くときに macOS に止められます。`/Applications` にコピーしたあと、次のコマンドで隔離の印を外してください。
+[Releases](https://github.com/tominaga-h/claude-mcp-configure/releases) に、Apple Silicon の Mac 向け（`aarch64`）と Intel の Mac 向け（`x64`）の 2 つの DMG を置いています。コード署名と公証をしていないので、初めて開くときに macOS に止められます。`/Applications` にコピーしたあと、次のコマンドで隔離の印を外してください。
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/mcp-configure.app
