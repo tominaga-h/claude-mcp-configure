@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { locationKey, stashKey, USER, type ServerRef } from "@/core/location";
 import type { ProjectPath, ServerName } from "@/core/model";
-import { removeMissingProject } from "./projects";
+import { hideProject, registerProject, removeMissingProject } from "./projects";
 import { save } from "./save";
 import { draftStatus, isDisabled, overridersOf, projectList, scopeServers, useStore } from "./store";
 import { MOCK_CLAUDE_JSON, MOCK_STASH, mockFile, startMockApp } from "./testing";
@@ -240,5 +240,28 @@ describe("フォルダーが無くなったプロジェクトをサイドバー�
 
     await expect(removeMissingProject(MY_APP, { fromClaudeJson: true })).rejects.toThrow("未保存の変更があります");
     expect(mockFile(MOCK_CLAUDE_JSON)).toBe(CLAUDE_JSON);
+  });
+});
+
+describe("サイドバーから削除（ファイルは変えない）", () => {
+  beforeEach(() => startMockApp({ [MOCK_CLAUDE_JSON]: CLAUDE_JSON, [MOCK_STASH]: EMPTY_STASH }));
+  const listed = () => projectList(useStore.getState()).map((project) => project.path);
+
+  it("~/.claude.json に MCP 設定があって自動で出ているプロジェクトも、隠せる。登録し直すとまた出る", async () => {
+    await hideProject(MY_APP);
+    expect(listed()).not.toContain(MY_APP);
+    expect(mockFile(MOCK_CLAUDE_JSON)).toBe(CLAUDE_JSON);
+
+    await registerProject(MY_APP);
+    expect(listed()).toContain(MY_APP);
+  });
+
+  it("登録したプロジェクトは、登録を外して消す", async () => {
+    const other = "/Users/alice/dev/other" as ProjectPath;
+    await registerProject(other);
+    await hideProject(other);
+
+    expect(listed()).not.toContain(other);
+    expect(useStore.getState().registered).not.toContain(other);
   });
 });

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { abbreviateHome, type SidebarProject } from "@/core/projects";
 import { cn } from "@/lib/utils";
-import { unregisterProject } from "@/state/projects";
+import { hideProject } from "@/state/projects";
 import { draftStatus, projectList, projectServerCount, scopeLocations, serversAt, useStore } from "@/state/store";
 import { FolderIcon } from "./FolderIcon";
 import { RegisterProjectDialog } from "./RegisterProjectDialog";
@@ -46,14 +46,15 @@ export function Sidebar({ width }: { width: number }) {
             <span>プロジェクト</span>
             <Button
               variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground/70"
+              size="sm"
+              className="h-7 gap-1 px-2 text-[13px] text-primary hover:text-primary"
               disabled={!ready}
               onClick={() => setRegistering(true)}
               aria-label="プロジェクトを登録"
               title="プロジェクトを登録"
             >
-              <Plus aria-hidden />
+              <Plus className="size-4" aria-hidden />
+              登録
             </Button>
           </div>
           <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
@@ -68,7 +69,7 @@ export function Sidebar({ width }: { width: number }) {
   );
 }
 
-function ProjectItem({ project: { path, registered, name, parent, altSpelling } }: { project: SidebarProject }) {
+function ProjectItem({ project: { path, name, parent, altSpelling } }: { project: SidebarProject }) {
   const home = useStore((state) => (state.load.status === "ready" ? state.load.home : ""));
   const selected = useStore((state) => state.selection.kind === "project" && state.selection.project === path);
   const selectScope = useStore((state) => state.selectScope);
@@ -83,8 +84,8 @@ function ProjectItem({ project: { path, registered, name, parent, altSpelling } 
   const anyUnsaved = useStore((state) => draftStatus(state).unsaved);
   const [removing, setRemoving] = useState(false);
 
-  const unregister = () =>
-    unregisterProject(path).catch((error: unknown) => console.error("登録を解除できませんでした", error));
+  const hide = () =>
+    hideProject(path).catch((error: unknown) => console.error("サイドバーから削除できませんでした", error));
 
   return (
     <li>
@@ -137,12 +138,8 @@ function ProjectItem({ project: { path, registered, name, parent, altSpelling } 
             </ContextMenuItem>
           ) : (
             /* 未保存の変更を残したまま一覧から消えると、見えない下書きが保存されてしまうので、先に保存か取り消しを求める */
-            <ContextMenuItem disabled={!registered || unsaved} onSelect={() => void unregister()}>
-              {!registered
-                ? "登録していないプロジェクトです（local の MCP 設定があるので表示しています）"
-                : unsaved
-                  ? "未保存の変更があります（保存するか元に戻してから解除できます）"
-                  : "登録を解除"}
+            <ContextMenuItem disabled={unsaved} onSelect={() => void hide()}>
+              {unsaved ? "未保存の変更があります（保存するか元に戻してから削除できます）" : "サイドバーから削除"}
             </ContextMenuItem>
           )}
         </ContextMenuContent>

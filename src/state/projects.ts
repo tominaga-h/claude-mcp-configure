@@ -50,18 +50,25 @@ export async function unregisterProject(path: ProjectPath): Promise<void> {
 
 /**
  * フォルダーが無くなったプロジェクトをサイドバーから消す。fromClaudeJson なら、local のサーバー（無効にしたものを含む）を
- * ~/.claude.json と退避先から消して、すぐ保存する（保存前にバックアップを取る）。そうでなければ隠すだけで、ファイルは変えない。
+ * ~/.claude.json と退避先から消して、すぐ保存する（保存前にバックアップを取る）。そうでなければ hideProject と同じ。
  * ほかの未保存の変更まで一緒に保存しないよう、未保存の変更があるときは呼ばない（メニューで止める）。
  * 保存できなければ（外部の変更とぶつかったなど）下書きが残り、いつもの保存と同じ画面で続けられる。
  */
 export async function removeMissingProject(path: ProjectPath, { fromClaudeJson }: { fromClaudeJson: boolean }): Promise<void> {
   if (draftStatus(useStore.getState()).unsaved) throw new Error("未保存の変更があります");
-  if (fromClaudeJson) {
-    useStore.getState().deleteLocalServers(path);
-    if (!(await save())) return;
-  } else {
-    setHidden(path, true);
-  }
+  if (!fromClaudeJson) return hideProject(path);
+  useStore.getState().deleteLocalServers(path);
+  if (!(await save())) return;
+  if (useStore.getState().registered.includes(path)) await unregisterProject(path);
+  else leaveIfGone(path);
+}
+
+/**
+ * サイドバーから消す。ファイルは変えない。登録したものは登録を外し、~/.claude.json に MCP 設定があって
+ * 自動で出ているものは隠す（同じパスを登録し直すと、また出る）。
+ */
+export async function hideProject(path: ProjectPath): Promise<void> {
+  setHidden(path, true);
   if (useStore.getState().registered.includes(path)) await unregisterProject(path);
   else leaveIfGone(path);
 }
